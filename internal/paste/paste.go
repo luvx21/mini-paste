@@ -49,7 +49,7 @@ func (p *PasteService) AdviseAccessibility() {
 	accessibilityGuideOnce.Do(func() {
 		p.RequestAccessibility()
 		if p.OnToast != nil {
-			p.OnToast(i18n.L("toast.accessibility"))
+			p.OnToast(i18n.AccessibilityL("toast.accessibility"))
 		}
 	})
 }

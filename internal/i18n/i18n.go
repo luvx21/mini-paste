@@ -1,7 +1,11 @@
 // 本地化：中文界面文案。
 package i18n
 
-import "fmt"
+import (
+	"fmt"
+
+	"mini-paste/internal/platform"
+)
 
 var zhStrings = map[string]string{
 	"menu.panel":                      "面板",
@@ -31,7 +35,7 @@ var zhStrings = map[string]string{
 	"settings.about.repo":             "项目主页",
 	"settings.about.repoLabel":        "github.com/luvx21/mini-paste",
 	"settings.about.stack":            "技术栈",
-	"settings.about.stackValue":       "Golang · mygo",
+	"settings.about.stackValue":       "Golang · MyGo",
 	"settings.retentionDays":          "保留天数",
 	"settings.maxItems":               "保留条数",
 	"settings.appearance":             "外观",
@@ -78,7 +82,7 @@ var zhStrings = map[string]string{
 	"toast.pasted":                    "已粘贴",
 	"toast.stackOn":                   "已开启顺序粘贴栈",
 	"toast.stackOff":                  "已退出顺序粘贴栈",
-	"toast.accessibility":             "请在「隐私与安全性 → 辅助功能」中勾选本应用",
+	"toast.accessibility":             "请在「%s」中勾选本应用",
 	"panel.search":                    "搜索",
 	"panel.newBoard":                  "新增分组",
 	"panel.pin":                       "钉住面板",
@@ -120,7 +124,7 @@ var zhStrings = map[string]string{
 	"preview.title":                   "预览",
 	"preview.edit":                    "编辑文本",
 	"alert.accessibility.title":       "需要辅助权限",
-	"alert.accessibility.message":     "请在系统设置的隐私与安全性 > 辅助功能中勾选本应用，以使用直接粘贴。",
+	"alert.accessibility.message":     "请在系统设置的%s中勾选本应用，以使用直接粘贴。",
 	"alert.accessibility.open":        "打开设置",
 	"alert.cancel":                    "取消",
 	"alert.deleteTitle":               "确定删除所选项？",
@@ -137,4 +141,29 @@ func L(key string, args ...any) string {
 		return fmt.Sprintf(v, args...)
 	}
 	return v
+}
+
+// accessibilitySettingFor 返回不同 macOS 版本下系统设置项的名称标签与路径。
+func accessibilitySettingFor(major, minor int) (label, path string) {
+	switch {
+	case major > 27 || (major == 27 && minor >= 3):
+		return "系统与 App 保护覆盖", "系统与 App 保护覆盖"
+	case major >= 27:
+		return "设备控制和数据访问权限", "隐私与安全性 → 设备控制和数据访问"
+	default:
+		return "辅助功能权限", "隐私与安全性 → 辅助功能"
+	}
+}
+
+// AccessibilityL 返回按当前系统版本适配的权限文案。
+func AccessibilityL(key string) string {
+	label, path := accessibilitySettingFor(platform.MacOSVersion())
+	switch key {
+	case "settings.accessibility":
+		return label
+	case "toast.accessibility", "alert.accessibility.message":
+		return fmt.Sprintf(L(key), path)
+	default:
+		return L(key)
+	}
 }

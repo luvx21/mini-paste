@@ -123,7 +123,8 @@ func NewApp(dir string) *App {
 		paste.PushToStack(item)
 		a.refresh()
 	}
-	paste.OnHidePanel = func() { a.hidePanel() }
+	// 直接粘贴与顺序粘贴栈投递必须让出焦点，即使面板处于钉住状态也要隐藏。
+	paste.OnHidePanel = func() { a.forceHidePanel() }
 	paste.OnRefresh = func() { a.refresh() }
 	paste.OnToast = func(msg string) { a.toast(msg) }
 	a.refresh()
@@ -511,7 +512,7 @@ func (a *App) directPasteSelected() {
 		return
 	}
 	a.paste.CopyJoin(selected, true)
-	a.hidePanel()
+	a.forceHidePanel()
 	a.paste.TriggerPasteCommand()
 	a.clearSelection()
 }

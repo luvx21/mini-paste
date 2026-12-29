@@ -225,7 +225,7 @@ func (a *App) settingsView() {
 							})
 							ui.Box().Style(settingsSep)
 							ui.Row().Style(settingsRow).Children(func() {
-								ui.Text(i18n.L("settings.accessibility")).Style(settingsLabel)
+								ui.Text(i18n.AccessibilityL("settings.accessibility")).Style(settingsLabel)
 								ui.Row().Style(settingsControlRow).Children(func() {
 									ui.Show(a.accessibility, func() {
 										ui.Text(i18n.L("settings.permission.granted")).Style(permissionGranted)

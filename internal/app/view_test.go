@@ -75,7 +75,7 @@ func TestSettingsAccessibilityStatus(t *testing.T) {
 	a.accessibility.Set(true)
 	tt := ui.NewTester(a.settingsView, 760, 540)
 	for _, label := range []string{
-		i18n.L("settings.accessibility"), i18n.L("settings.permission.granted"),
+		i18n.AccessibilityL("settings.accessibility"), i18n.L("settings.permission.granted"),
 	} {
 		if !tt.HasText(label) {
 			t.Fatalf("settings label %q missing: %q", label, tt.Texts())

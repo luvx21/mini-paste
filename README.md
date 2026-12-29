@@ -29,7 +29,7 @@ make check    # 运行测试与静态检查
 
 ## 首次使用（macOS）
 
-直接粘贴需要辅助功能权限。用 `make app` 生成 `build/darwin-arm64/Mini Paste.app`（Intel 机型为 `build/darwin-amd64/Mini Paste.app`）并运行，在「系统设置 → 隐私与安全性 → 辅助功能」中勾选 **Mini Paste**；也可在设置页「通用」区查看权限状态并点「去开启」。
+直接粘贴需要辅助功能权限。用 `make app` 生成 `build/darwin-arm64/Mini Paste.app`（Intel 机型为 `build/darwin-amd64/Mini Paste.app`）并运行，按 macOS 版本在系统设置中勾选 **Mini Paste**：27 之前为「隐私与安全性 → 辅助功能」，27.0–27.2 为「隐私与安全性 → 设备控制和数据访问」，27.3 起为「系统与 App 保护覆盖」；也可在设置页「通用」区查看权限状态并点「去开启」。
 
 直接运行裸二进制 `./mini-paste` 时，TCC 常绑定到终端或旧二进制，重新编译后容易失效；若已勾选仍失败，移除旧条目后重新勾选当前 `.app` 并重启。
 

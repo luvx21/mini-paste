@@ -4,4 +4,5 @@
 package platform
 
 func FrontmostAppInfo() (name, bundleID string) { return "Unknown", "" }
+func MacOSVersion() (int, int)                  { return 0, 0 }
 func PostCommandV() bool                        { return false }

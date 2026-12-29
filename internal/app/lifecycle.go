@@ -133,7 +133,7 @@ func (a *App) updateGlobalShortcut() {
 
 func (a *App) openSettings() {
 	a.refreshAccessibility()
-	if a.settingsWin != nil {
+	if a.settingsWin != nil && !a.settingsWin.IsDestroyed() {
 		a.settingsWin.Show()
 		a.settingsWin.Focus()
 		return
@@ -147,4 +147,8 @@ func (a *App) openSettings() {
 		Vibrancy:  mygo.VibrancySidebar,
 		Content:   ui.View(a.settingsView),
 	})
+	a.settingsWin.OnClose(func(*mygo.CloseEvent) { a.settingsWin = nil })
+	mygo.App.Focus()
+	a.settingsWin.Show()
+	a.settingsWin.Focus()
 }

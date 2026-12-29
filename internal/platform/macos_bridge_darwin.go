@@ -11,11 +11,12 @@ import (
 )
 
 var (
-	objcOnce     sync.Once
-	objcGetClass func(string) uintptr
-	selGetUID    func(string) uintptr
-	msgSend0     func(uintptr, uintptr) uintptr
-	msgSendUTF8  func(uintptr, uintptr) *byte
+	objcOnce         sync.Once
+	objcGetClass     func(string) uintptr
+	selGetUID        func(string) uintptr
+	msgSend0         func(uintptr, uintptr) uintptr
+	msgSendUTF8      func(uintptr, uintptr) *byte
+	msgSendOSVersion func(uintptr, uintptr) osVersion
 
 	cgOnce                     sync.Once
 	cgEventSourceCreate        func(int32) uintptr
@@ -25,8 +26,13 @@ var (
 	cfRelease                  func(uintptr)
 )
 
+type osVersion struct{ Major, Minor, Patch int }
+
 func initObjC() {
 	objcOnce.Do(func() {
+		if _, err := purego.Dlopen("/System/Library/Frameworks/Foundation.framework/Foundation", purego.RTLD_LAZY); err != nil {
+			return
+		}
 		h, err := purego.Dlopen("/usr/lib/libobjc.A.dylib", purego.RTLD_LAZY)
 		if err != nil {
 			return
@@ -35,6 +41,7 @@ func initObjC() {
 		purego.RegisterLibFunc(&selGetUID, h, "sel_getUid")
 		purego.RegisterLibFunc(&msgSend0, h, "objc_msgSend")
 		purego.RegisterLibFunc(&msgSendUTF8, h, "objc_msgSend")
+		purego.RegisterLibFunc(&msgSendOSVersion, h, "objc_msgSend")
 	})
 }
 
@@ -93,6 +100,24 @@ func FrontmostAppInfo() (name, bundleID string) {
 		name = "Unknown"
 	}
 	return name, bundleID
+}
+
+// MacOSVersion 返回当前 macOS 的主版本号与次版本号；读取失败时返回 0, 0。
+func MacOSVersion() (int, int) {
+	initObjC()
+	if objcGetClass == nil || msgSend0 == nil || msgSendOSVersion == nil {
+		return 0, 0
+	}
+	cls := objcGetClass("NSProcessInfo")
+	if cls == 0 {
+		return 0, 0
+	}
+	info := msgSend0(cls, selGetUID("processInfo"))
+	if info == 0 {
+		return 0, 0
+	}
+	v := msgSendOSVersion(info, selGetUID("operatingSystemVersion"))
+	return v.Major, v.Minor
 }
 
 // PostCommandV 向系统 HID 事件tap 发送一次 Cmd+V。
