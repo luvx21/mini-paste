@@ -49,7 +49,7 @@ func ParseStoredShortcut(s string) ui.KeyShortcut {
 
 func ShortcutToStored(k ui.KeyShortcut) string {
 	var parts []string
-	if k.Mods&ui.Ctrl != 0 {
+	if k.Mods&ui.Ctrl != 0 && k.Mods&ui.Cmd != ui.Ctrl {
 		parts = append(parts, "ctrl")
 	}
 	if k.Mods&ui.Alt != 0 {

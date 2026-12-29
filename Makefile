@@ -49,3 +49,11 @@ clean:
 install: app
 	-rm -r "/Applications/$(APP_NAME).app"
 	mv "$(BUNDLE_DIR)/$(APP_NAME).app" /Applications
+
+tag:
+# 删除Tag
+# 	git tag -d v0.1.0
+# 	git push origin --delete v0.1.0
+# 创建推送Tag
+	git tag v0.1.0
+	git push origin v0.1.0

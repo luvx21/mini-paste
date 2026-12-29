@@ -14,6 +14,7 @@ import (
 
 	"mini-paste/internal/i18n"
 	"mini-paste/internal/model"
+	"mini-paste/internal/shortcuts"
 	"mini-paste/internal/store"
 )
 
@@ -134,7 +135,8 @@ func TestSettingsViewBuilds(t *testing.T) {
 		i18n.L("shortcuts.ref.global"), i18n.L("shortcuts.ref.panel"),
 		i18n.L("shortcuts.showPanel"), i18n.L("shortcuts.openSettings"), i18n.L("shortcuts.quickPaste"),
 		i18n.L("shortcuts.pastePlain"), i18n.L("shortcuts.close"), i18n.L("shortcuts.move"),
-		"⌘,", "⇧⌘C", "⇧⌘X", "⌘1…9",
+		"⌘,", shortcuts.ParseStoredShortcut(a.cfg.ShowPanelShortcut).String(),
+		shortcuts.ParseStoredShortcut(a.cfg.StackShortcut).String(), "⌘1…9",
 	} {
 		if !tt.HasText(label) {
 			t.Fatalf("shortcut reference missing %q: %q", label, tt.Texts())

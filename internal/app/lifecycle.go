@@ -14,7 +14,7 @@ import (
 
 // ⌘+, 仅在应用处于使用状态时生效：面板与设置窗口各自注册窗口内快捷键，托盘菜单显示同一组合键。
 const (
-	settingsMenuAccel = "Cmd+,"
+	settingsMenuAccel = "CmdOrCtrl+,"
 	quitMenuAccel     = "Cmd+Q"
 )
 
