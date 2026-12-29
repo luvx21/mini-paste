@@ -12,7 +12,13 @@ import (
 	"mini-clipboard-go/internal/shortcuts"
 )
 
-var showPanelAccel string
+const (
+	// ⌘+, 打开设置；全局热键与菜单栏共用同一 accelerator。
+	settingsGlobalAccel = "Cmd+,"
+	settingsMenuAccel   = "Cmd+,"
+)
+
+var showPanelAccel, stackAccel string
 
 func Run(trayIcon []byte) error {
 
@@ -59,16 +65,8 @@ func Run(trayIcon []byte) error {
 		}
 
 		a.updateGlobalShortcut()
-		if err := mygo.GlobalShortcut.Register("Cmd+Shift+C", func() {
-			if a.paste.IsStackActive() {
-				a.paste.DeliverStack()
-				a.toast(i18n.L("toast.stackOff"))
-			} else {
-				a.paste.ActivateStack(true)
-				a.toast(i18n.L("toast.stackOn"))
-			}
-		}); err != nil {
-			log.Println("stack shortcut:", err)
+		if err := mygo.GlobalShortcut.Register(settingsGlobalAccel, a.openSettings); err != nil {
+			log.Println("open settings shortcut:", err)
 		}
 	})
 
@@ -80,7 +78,7 @@ func buildTrayMenu(a *App) *mygo.Menu {
 		{Label: i18n.L("menu.panel"), Accelerator: shortcuts.AcceleratorFor(a.cfg.ShowPanelShortcut), Click: func(*mygo.MenuItem, *mygo.Window) {
 			a.togglePanel()
 		}},
-		{Label: i18n.L("menu.settings"), Click: func(*mygo.MenuItem, *mygo.Window) {
+		{Label: i18n.L("menu.settings"), Accelerator: settingsMenuAccel, Click: func(*mygo.MenuItem, *mygo.Window) {
 			a.openSettings()
 		}},
 		mygo.Separator(),
@@ -88,21 +86,45 @@ func buildTrayMenu(a *App) *mygo.Menu {
 	})
 }
 
+func (a *App) toggleStack() {
+	if a.paste.IsStackActive() {
+		a.paste.DeliverStack()
+		a.toast(i18n.L("toast.stackOff"))
+	} else {
+		a.paste.ActivateStack(true)
+		a.toast(i18n.L("toast.stackOn"))
+	}
+}
+
 func (a *App) updateGlobalShortcut() {
 	if !a.runtime {
 		return
 	}
 	accel := shortcuts.AcceleratorFor(a.cfg.ShowPanelShortcut)
-	if accel == showPanelAccel {
-		return
+	if accel != showPanelAccel {
+		if showPanelAccel != "" {
+			mygo.GlobalShortcut.Unregister(showPanelAccel)
+		}
+		showPanelAccel = accel
+		if accel != "" {
+			if err := mygo.GlobalShortcut.Register(accel, a.togglePanel); err != nil {
+				log.Println("show panel shortcut:", err)
+			}
+		}
 	}
-	if showPanelAccel != "" {
-		mygo.GlobalShortcut.Unregister(showPanelAccel)
+	stack := shortcuts.AcceleratorFor(a.cfg.StackShortcut)
+	if stack == accel {
+		stack = ""
 	}
-	showPanelAccel = accel
-	if accel != "" {
-		if err := mygo.GlobalShortcut.Register(accel, a.togglePanel); err != nil {
-			log.Println("show panel shortcut:", err)
+	if stack != stackAccel {
+		if stackAccel != "" {
+			mygo.GlobalShortcut.Unregister(stackAccel)
+		}
+		stackAccel = stack
+		if stack != "" {
+			if err := mygo.GlobalShortcut.Register(stack, a.toggleStack); err != nil {
+				log.Println("stack shortcut:", err)
+			}
 		}
 	}
 	if a.tray != nil {
@@ -118,8 +140,8 @@ func (a *App) openSettings() {
 	}
 	a.settingsWin = mygo.NewWindow(mygo.WindowOptions{
 		Title:     i18n.L("settings.title"),
-		Width:     780,
-		Height:    480,
+		Width:     760,
+		Height:    540,
 		MinWidth:  680,
 		MinHeight: 440,
 		Content:   ui.View(a.settingsView),

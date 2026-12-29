@@ -15,6 +15,7 @@ import (
 	"mini-clipboard-go/internal/icons"
 	"mini-clipboard-go/internal/model"
 	"mini-clipboard-go/internal/paste"
+	"mini-clipboard-go/internal/richtext"
 	"mini-clipboard-go/internal/store"
 	"mini-clipboard-go/internal/theme"
 )
@@ -99,7 +100,7 @@ func (a *App) cardView(item model.ClipItem, width, height float32) {
 				return
 			}
 			a.selectItem(item.ID, ev.Mods)
-		}).Children(func() {
+		}).ContextMenu(a.cardMenu(item)).Children(func() {
 		// 顶部渐变条：单选时单击重命名，多选时可整条点击选中
 		ui.Box().Style(s.Height(36), s.NoShrink(true), ui.GradientFill(grad), s.Cursor(s.CursorPointer)).
 			OnClick(func() {
@@ -237,6 +238,30 @@ func typeIconFor(item model.ClipItem) *ui.SVG {
 	return icons.IconClipboard
 }
 
+func (a *App) cardMenu(item model.ClipItem) func(*ui.Menu) {
+	return func(m *ui.Menu) {
+		for _, b := range a.store.ListPinboards() {
+			if b.Name != store.FavoritesBoard {
+				continue
+			}
+			fav := b
+			if a.store.IsPinned(item.ID, fav.ID) {
+				m.Item(i18n.L("timeline.removeFromFavorites")).OnClick(func() {
+					a.store.Unpin(item.ID, fav.ID)
+					a.refresh()
+					a.toast(i18n.L("toast.removedFromFavorites"))
+				})
+			} else {
+				m.Item(i18n.L("timeline.addToFavorites")).OnClick(func() { a.addToBoard(item.ID, fav.ID) })
+			}
+			break
+		}
+		m.Item(i18n.L("timeline.help.pastePlain")).OnClick(func() {
+			a.paste.Paste(item, true)
+		})
+	}
+}
+
 func (a *App) cardPreview(item model.ClipItem) {
 	box := s.Of(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Radius(8))
 	switch item.Type {
@@ -277,22 +302,40 @@ func (a *App) cardPreview(item model.ClipItem) {
 		})
 		return
 	}
+	// 文本超出卡片高度时在卡片内滚动查看，不截断行数与内容。
+	scroll := s.Of(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Radius(8))
+	txtStyle := s.Of(cardBodyText, s.Width(s.Fill))
+	if item.Type == model.TypeLink {
+		txtStyle = s.Of(txtStyle, s.TextColor(s.Hex("#007AFF")))
+	}
+	// 富文本（如高亮代码）按原样式渲染，不显示 HTML 源码，也不退化为纯文本。
+	if item.Metadata["rich"] == "html" && item.ContentRef != "" {
+		if data, err := os.ReadFile(item.ContentRef); err == nil {
+			if spans := richtext.Spans(string(data)); len(spans) > 0 {
+				ui.ScrollView().Style(scroll).Children(func() {
+					ui.Show(func() bool { return !a.selectionMode.Get() }, func() {
+						ui.Spans(spans).Style(txtStyle).Selectable().ContextMenu(a.cardMenu(item))
+					}, func() {
+						ui.Spans(spans).Style(txtStyle).ContextMenu(a.cardMenu(item))
+					})
+				})
+				return
+			}
+		}
+	}
 	text := paste.PlainTextOf(item)
-	runes := []rune(text)
-	if len(runes) > 1200 {
-		text = string(runes[:1200]) + "…"
+	if runes := []rune(text); len(runes) > 20000 {
+		text = string(runes[:20000]) + "…"
 	}
 	if text == "" {
 		text = item.Name
 	}
-	txtStyle := s.Of(cardBodyText, s.MaxLines(6), s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
-	if item.Type == model.TypeLink {
-		txtStyle = s.Of(txtStyle, s.TextColor(s.Hex("#007AFF")))
-	}
-	ui.Show(func() bool { return !a.selectionMode.Get() }, func() {
-		ui.Text(text).Style(txtStyle).Selectable()
-	}, func() {
-		ui.Text(text).Style(txtStyle)
+	ui.ScrollView().Style(scroll).Children(func() {
+		ui.Show(func() bool { return !a.selectionMode.Get() }, func() {
+			ui.Text(text).Style(txtStyle).Selectable().ContextMenu(a.cardMenu(item))
+		}, func() {
+			ui.Text(text).Style(txtStyle).ContextMenu(a.cardMenu(item))
+		})
 	})
 }
 

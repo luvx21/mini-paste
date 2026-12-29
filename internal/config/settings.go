@@ -24,6 +24,7 @@ type AppSettings struct {
 	PanelGridWidthPercent       float64  `json:"panelGridWidthPercent"`
 	PanelGridHeightPercent      float64  `json:"panelGridHeightPercent"`
 	ShowPanelShortcut           string   `json:"showPanelShortcut"`
+	StackShortcut               string   `json:"stackShortcut"`
 	SidebarCollapsed            bool     `json:"sidebarCollapsed"`
 	SidebarWidth                float64  `json:"sidebarWidth"`
 }
@@ -44,7 +45,8 @@ func defaultSettings() AppSettings {
 		PanelVerticalHeightPercent:  90,
 		PanelGridWidthPercent:       80,
 		PanelGridHeightPercent:      80,
-		ShowPanelShortcut:           "shift+cmd+v",
+		ShowPanelShortcut:           "shift+cmd+c",
+		StackShortcut:               "shift+cmd+x",
 		SidebarWidth:                180,
 	}
 }
@@ -127,8 +129,15 @@ func normalizeSettings(v AppSettings) AppSettings {
 	if v.Layout == "" {
 		v.Layout = d.Layout
 	}
-	if v.ShowPanelShortcut == "" {
+	// 迁移旧默认值：面板呼出曾为 shift+cmd+p / shift+cmd+v，顺序粘贴栈曾为 shift+cmd+c。
+	if v.ShowPanelShortcut == "" || v.ShowPanelShortcut == "shift+cmd+p" || v.ShowPanelShortcut == "shift+cmd+v" {
 		v.ShowPanelShortcut = d.ShowPanelShortcut
+	}
+	if v.StackShortcut == "" || v.StackShortcut == "shift+cmd+c" {
+		v.StackShortcut = d.StackShortcut
+	}
+	if v.ShowPanelShortcut == v.StackShortcut {
+		v.StackShortcut = ""
 	}
 	return v
 }

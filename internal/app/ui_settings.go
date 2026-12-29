@@ -1,4 +1,4 @@
-// 设置页：宽窗口双栏原生表单，修改后立即保存并生效。
+// 设置页：左侧三个导航入口，右侧展示对应设置区域，修改后立即保存并生效。
 package app
 
 import (
@@ -12,15 +12,20 @@ import (
 )
 
 var (
-	settingsSection = s.Of(s.Padding(14, 16), s.Gap(10), s.Radius(12), s.Background(theme.ThemeCard()), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
-	settingsHeader  = s.Of(s.FontSize(13), s.FontWeight(s.Semibold), s.Gap(8), s.Align(s.Center))
-	settingsRow     = s.Of(s.Align(s.Center), s.Gap(10))
-	settingsLabel   = s.Of(s.FontSize(13), s.Grow(1))
+	settingsSection = s.Of(s.Padding(10, 16), s.Gap(4), s.Radius(12), s.Background(theme.ThemeCard()), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+	settingsRow     = s.Of(s.Align(s.Center), s.Gap(10), s.MinHeight(40))
+	settingsLabel   = s.Of(s.FontSize(13), s.Grow(1), s.NoWrap(true))
+	settingsUnit    = s.Of(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	settingsSep     = s.Of(s.Height(1), s.Background(s.Palette.Border))
+	refKeyBadge     = s.Of(s.FontSize(10), s.FontWeight(s.Medium), s.Font("SF Mono"),
+		s.TextColor(s.Palette.TextMuted), s.Background(theme.ThemeCard()), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.Radius(4), s.Padding(2, 5), s.NoWrap(true))
 )
 
 func (a *App) settingsView() {
 	c := ui.Current()
 	cfg := a.cfg
+	section := ui.NewSignal(0)
 	days := ui.NewSignal(float64(cfg.HistoryRetentionDays))
 	maxItems := ui.NewSignal(float64(cfg.HistoryMaxItems))
 	appearance := ui.NewSignal(indexOf([]string{"system", "light", "dark"}, cfg.Appearance))
@@ -34,6 +39,7 @@ func (a *App) settingsView() {
 	gHeight := ui.NewSignal(cfg.PanelGridHeightPercent)
 	radius := ui.NewSignal(cfg.PanelCornerRadius)
 	shortcut := ui.NewSignal(shortcuts.ParseStoredShortcut(cfg.ShowPanelShortcut))
+	stackShortcut := ui.NewSignal(shortcuts.ParseStoredShortcut(cfg.StackShortcut))
 
 	ui.Effect(func() {
 		a.cfg.HistoryRetentionDays = int(days.Get())
@@ -49,6 +55,10 @@ func (a *App) settingsView() {
 		a.cfg.PanelGridHeightPercent = gHeight.Get()
 		a.cfg.PanelCornerRadius = radius.Get()
 		a.cfg.ShowPanelShortcut = shortcuts.ShortcutToStored(shortcut.Get())
+		a.cfg.StackShortcut = shortcuts.ShortcutToStored(stackShortcut.Get())
+		if a.cfg.ShowPanelShortcut == a.cfg.StackShortcut {
+			a.cfg.StackShortcut = ""
+		}
 		a.saveSettings()
 		a.layout.Set(a.cfg.Layout)
 		a.refresh()
@@ -56,90 +66,237 @@ func (a *App) settingsView() {
 		_ = c
 	})
 
-	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(18, 20)).Children(func() {
-		ui.Column().Style(s.Gap(14), s.Width(s.Fill)).Children(func() {
-			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-				ui.Box().Style(s.Width(28), s.Height(28), s.Radius(8), s.Background(s.Palette.Accent), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+	ui.Row().Style(rootRow).Children(func() {
+		ui.Column().Style(s.Width(180), s.NoShrink(true), s.Padding(16, 12), s.Gap(14), s.Background(theme.ThemeSidebar())).Children(func() {
+			ui.Row().Style(s.Gap(10), s.Align(s.Center), s.Padding(0, 4)).Children(func() {
+				ui.Box().Style(s.Width(30), s.Height(30), s.Radius(9), s.Background(s.Palette.Accent), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 					ui.Icon(icons.IconClipboard).Style(s.FontSize(15), s.TextColor(s.Hex("#FFFFFF")))
 				})
-				ui.Text(i18n.L("settings.title")).Style(s.FontSize(19), s.FontWeight(s.Bold))
+				ui.Text(i18n.L("settings.title")).Style(s.FontSize(16), s.FontWeight(s.Bold))
 			})
-			ui.Row().Style(s.Gap(12), s.Align(s.Start), s.Width(s.Fill)).Children(func() {
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(12)).Children(func() {
-					ui.Column().Style(settingsSection).Children(func() {
-						ui.Row().Style(settingsHeader).Children(func() {
-							ui.Icon(icons.IconClipboard).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-							ui.Text(i18n.L("settings.section.general"))
-						})
-						ui.Row().Style(settingsRow).Children(func() {
-							ui.Textf("%s: %d", i18n.L("settings.retentionDays"), int(days.Get())).Style(settingsLabel)
-							ui.Stepper(days, 7, 365, 1).Label(i18n.L("settings.retentionDays"))
-						})
-						ui.Row().Style(settingsRow).Children(func() {
-							ui.Textf("%s: %d", i18n.L("settings.maxItems"), int(maxItems.Get())).Style(settingsLabel)
-							ui.Stepper(maxItems, 50, 500, 50).Label(i18n.L("settings.maxItems"))
-						})
-						ui.Row().Style(settingsRow).Children(func() {
-							ui.Text(i18n.L("settings.appearance")).Style(settingsLabel)
-							ui.Segmented(appearance, i18n.L("appearance.system"), i18n.L("appearance.light"), i18n.L("appearance.dark")).Label(i18n.L("settings.appearance"))
-						})
-						ui.Row().Style(settingsRow).Children(func() {
-							ui.Text(i18n.L("settings.defaultAction")).Style(settingsLabel)
-							ui.Segmented(defaultAction, i18n.L("defaultAction.copy"), i18n.L("defaultAction.paste")).Label(i18n.L("settings.defaultAction"))
-						})
-						ui.Row().Style(settingsRow).Children(func() {
-							ui.Text(i18n.L("settings.historyLayout")).Style(settingsLabel)
-							ui.Segmented(layout, i18n.L("layout.horizontal"), i18n.L("layout.grid"), i18n.L("layout.vertical")).Label(i18n.L("settings.historyLayout"))
-						})
+			ui.Column().Style(s.Gap(4)).Children(func() {
+				settingsNavItem(section, 0, icons.IconClipboard, i18n.L("settings.section.general"))
+				settingsNavItem(section, 1, icons.IconColumns, i18n.L("settings.panelPosition"))
+				settingsNavItem(section, 2, icons.IconKeyboard, i18n.L("shortcuts.title"))
+				settingsNavItem(section, 3, icons.IconList, i18n.L("shortcuts.ref"))
+			})
+			ui.Spacer()
+			ui.Text(i18n.L("settings.subtitle")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(0, 4))
+		})
+		ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(s.Palette.Border))
+		ui.ScrollView().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Padding(20, 24)).Children(func() {
+			ui.Dynamic(func() {
+				cur := section.Get()
+				title, hint := "", ""
+				switch cur {
+				case 1:
+					title, hint = i18n.L("settings.panelPosition"), i18n.L("settings.section.panel.hint")
+				case 2:
+					title, hint = i18n.L("shortcuts.title"), i18n.L("settings.section.shortcuts.hint")
+				case 3:
+					title, hint = i18n.L("shortcuts.ref"), i18n.L("settings.section.ref.hint")
+				default:
+					title, hint = i18n.L("settings.section.general"), i18n.L("settings.section.general.hint")
+				}
+				ui.Column().Style(s.Gap(14), s.Width(s.Fill)).Children(func() {
+					ui.Column().Style(s.Gap(3)).Children(func() {
+						ui.Text(title).Style(s.FontSize(18), s.FontWeight(s.Bold))
+						ui.Text(hint).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 					})
-				})
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(12)).Children(func() {
-					ui.Column().Style(settingsSection).Children(func() {
-						ui.Row().Style(settingsHeader).Children(func() {
-							ui.Icon(icons.IconColumns).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-							ui.Text(i18n.L("settings.panelPosition"))
-						})
-						ui.Dynamic(func() {
+					switch cur {
+					case 1:
+						ui.Column().Style(settingsSection).Children(func() {
+							percentMarks := []string{"40%", "70%", "100%"}
 							switch layout.Get() {
 							case 1:
-								a.settingsSlider(i18n.L("settings.panel.width"), gWidth, 40, 100)
-								a.settingsSlider(i18n.L("settings.panel.height"), gHeight, 40, 100)
+								a.settingsSlider(i18n.L("settings.panel.width"), gWidth, 40, 100, 1, i18n.L("settings.unit.percent"), percentMarks)
+								ui.Box().Style(settingsSep)
+								a.settingsSlider(i18n.L("settings.panel.height"), gHeight, 40, 100, 1, i18n.L("settings.unit.percent"), percentMarks)
 							case 2:
-								a.settingsSlider(i18n.L("settings.panelPosition.hori"), hOffset, -100, 100)
-								a.settingsSlider(i18n.L("settings.panel.height"), vHeight, 40, 100)
+								a.settingsSlider(i18n.L("settings.panelPosition.hori"), hOffset, -100, 100, 1, "",
+									[]string{i18n.L("settings.mark.left"), i18n.L("settings.mark.center"), i18n.L("settings.mark.right")})
+								ui.Box().Style(settingsSep)
+								a.settingsSlider(i18n.L("settings.panel.height"), vHeight, 40, 100, 1, i18n.L("settings.unit.percent"), percentMarks)
 							default:
-								a.settingsSlider(i18n.L("settings.panelPosition.vert"), vOffset, -100, 100)
-								a.settingsSlider(i18n.L("settings.panel.length"), hWidth, 40, 100)
+								a.settingsSlider(i18n.L("settings.panelPosition.vert"), vOffset, -100, 100, 1, "",
+									[]string{i18n.L("settings.mark.top"), i18n.L("settings.mark.center"), i18n.L("settings.mark.bottom")})
+								ui.Box().Style(settingsSep)
+								a.settingsSlider(i18n.L("settings.panel.length"), hWidth, 40, 100, 1, i18n.L("settings.unit.percent"), percentMarks)
 							}
-							a.settingsSlider(i18n.L("settings.panel.cornerRadius"), radius, 0, 48)
+							ui.Box().Style(settingsSep)
+							a.settingsSlider(i18n.L("settings.panel.cornerRadius"), radius, 0, 48, 1, i18n.L("settings.unit.px"),
+								[]string{"0", "24", "48"})
 						})
-					})
-					ui.Column().Style(settingsSection).Children(func() {
-						ui.Row().Style(settingsHeader).Children(func() {
-							ui.Icon(icons.IconKeyboard).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-							ui.Text(i18n.L("shortcuts.title"))
+					case 2:
+						ui.Column().Style(settingsSection).Children(func() {
+							ui.Row().Style(settingsRow).Children(func() {
+								ui.Text(i18n.L("shortcuts.panel")).Style(settingsLabel)
+								ui.ShortcutRecorder(shortcut).Label(i18n.L("shortcuts.panel")).Style(s.Width(190))
+							})
+							ui.Box().Style(settingsSep)
+							ui.Row().Style(settingsRow).Children(func() {
+								ui.Text(i18n.L("shortcuts.stack")).Style(settingsLabel)
+								ui.ShortcutRecorder(stackShortcut).Label(i18n.L("shortcuts.stack")).Style(s.Width(190))
+							})
 						})
-						ui.Row().Style(settingsRow).Children(func() {
-							ui.Text(i18n.L("shortcuts.panel")).Style(settingsLabel)
-							ui.ShortcutRecorder(shortcut).Label(i18n.L("shortcuts.panel")).Style(s.Width(190))
+					case 3:
+						a.settingsShortcutRef()
+					default:
+						ui.Column().Style(settingsSection).Children(func() {
+							ui.Row().Style(settingsRow).Children(func() {
+								ui.Text(i18n.L("settings.retentionDays")).Style(settingsLabel)
+								settingsNumber(days, 7, 365, 1, i18n.L("settings.retentionDays"), i18n.L("settings.unit.days"))
+							})
+							ui.Box().Style(settingsSep)
+							ui.Row().Style(settingsRow).Children(func() {
+								ui.Text(i18n.L("settings.maxItems")).Style(settingsLabel)
+								settingsNumber(maxItems, 50, 500, 50, i18n.L("settings.maxItems"), i18n.L("settings.unit.items"))
+							})
+							ui.Box().Style(settingsSep)
+							ui.Row().Style(settingsRow).Children(func() {
+								ui.Text(i18n.L("settings.appearance")).Style(settingsLabel)
+								ui.Segmented(appearance, i18n.L("appearance.system"), i18n.L("appearance.light"), i18n.L("appearance.dark")).
+									Label(i18n.L("settings.appearance")).Style(s.Width(210))
+							})
+							ui.Box().Style(settingsSep)
+							ui.Row().Style(settingsRow).Children(func() {
+								ui.Text(i18n.L("settings.defaultAction")).Style(settingsLabel)
+								ui.Segmented(defaultAction, i18n.L("defaultAction.copy"), i18n.L("defaultAction.paste")).
+									Label(i18n.L("settings.defaultAction")).Style(s.Width(210))
+							})
+							ui.Box().Style(settingsSep)
+							ui.Row().Style(settingsRow).Children(func() {
+								ui.Text(i18n.L("settings.historyLayout")).Style(settingsLabel)
+								ui.Segmented(layout, i18n.L("layout.horizontal"), i18n.L("layout.grid"), i18n.L("layout.vertical")).
+									Label(i18n.L("settings.historyLayout")).Style(s.Width(210))
+							})
 						})
-					})
+					}
 				})
 			})
 		})
 	})
 }
 
-func (a *App) settingsSlider(label string, value *ui.Signal[float64], lo, hi float64) {
-	ui.Column().Style(s.Gap(4)).Children(func() {
-		ui.Textf("%s: %.0f", label, value.Get()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+func settingsNavItem(sel *ui.Signal[int], idx int, icon *ui.SVG, label string) {
+	active := func() bool { return sel.Get() == idx }
+	grad := theme.HeaderGradient(theme.Palettes[0])
+	ui.Row().Style(s.Of(sideRow, s.Height(36), s.Gap(10),
+		s.When(active, s.Of(sideRowOn, ui.GradientFill(grad))))).
+		OnClick(func() { sel.Set(idx) }).Children(func() {
+		ui.Icon(icon).Style(s.Of(s.FontSize(14), s.TextColor(s.Palette.TextMuted),
+			s.When(active, s.TextColor(s.Hex("#FFFFFF")))))
+		ui.Text(label).Style(s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.Grow(1), s.NoWrap(true)))
+	})
+}
+
+func settingsNumber(value *ui.Signal[float64], lo, hi, step float64, label, unit string) {
+	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+		num := ui.NumberInput(value, lo, hi, step).Label(label)
+		num.Input().Style(s.Width(52), s.Align(s.Center), s.FontSize(12))
+		num.Decrease().Style(s.Width(24), s.Padding(4, 0))
+		num.Increase().Style(s.Width(24), s.Padding(4, 0))
+		num.Style(s.Width(112))
+		if unit != "" {
+			ui.Text(unit).Style(settingsUnit)
+		}
+	})
+}
+
+func (a *App) settingsSlider(label string, value *ui.Signal[float64], lo, hi, step float64, unit string, marks []string) {
+	ui.Column().Style(s.Gap(4), s.Padding(10, 0)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+			ui.Text(label).Style(settingsLabel)
+			settingsNumber(value, lo, hi, step, label, unit)
+		})
 		ui.Slider(value, lo, hi).Label(label).Style(s.Width(s.Fill))
+		if len(marks) > 0 {
+			ui.Row().Style(s.Justify(s.SpaceBetween)).Children(func() {
+				for _, m := range marks {
+					ui.Text(m).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+				}
+			})
+		}
+	})
+}
+
+func (a *App) settingsShortcutRef() {
+	panelKey := func() string {
+		if text := shortcuts.ParseStoredShortcut(a.cfg.ShowPanelShortcut).String(); text != "" {
+			return text
+		}
+		return i18n.L("shortcuts.unset")
+	}
+	stackKey := func() string {
+		if text := shortcuts.ParseStoredShortcut(a.cfg.StackShortcut).String(); text != "" {
+			return text
+		}
+		return i18n.L("shortcuts.unset")
+	}
+
+	globalRows := []struct {
+		label string
+		key   any
+	}{
+		{i18n.L("shortcuts.showPanel"), panelKey},
+		{i18n.L("shortcuts.openSettings"), "⌘,"},
+		{i18n.L("shortcuts.stack"), stackKey},
+	}
+	panelRows := []struct {
+		label string
+		key   string
+	}{
+		{i18n.L("shortcuts.quickPaste"), "⌘1…9"},
+		{i18n.L("shortcuts.pastePlain"), "⇧↵ / ⇧⌘1…9"},
+		{i18n.L("shortcuts.directPaste"), "⌘↵"},
+		{i18n.L("shortcuts.defaultAction"), "↵"},
+		{i18n.L("shortcuts.search"), "⌘F"},
+		{i18n.L("shortcuts.preview"), "Space"},
+		{i18n.L("shortcuts.close"), "Esc"},
+		{i18n.L("shortcuts.delete"), "⌘⌫"},
+		{i18n.L("shortcuts.move"), "← ↑ ↓ →"},
+	}
+	ui.Column().Style(s.Gap(12), s.Width(s.Fill)).Children(func() {
+		ui.Column().Style(s.Gap(6)).Children(func() {
+			ui.Text(i18n.L("shortcuts.ref.global")).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted))
+			ui.Column().Style(settingsSection).Children(func() {
+				for i, r := range globalRows {
+					if i > 0 {
+						ui.Box().Style(settingsSep)
+					}
+					settingsShortcutRow(r.label, r.key)
+				}
+			})
+		})
+		ui.Column().Style(s.Gap(6)).Children(func() {
+			ui.Text(i18n.L("shortcuts.ref.panel")).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted))
+			ui.Column().Style(settingsSection).Children(func() {
+				for i, r := range panelRows {
+					if i > 0 {
+						ui.Box().Style(settingsSep)
+					}
+					settingsShortcutRow(r.label, r.key)
+				}
+			})
+		})
+	})
+}
+
+func settingsShortcutRow(label string, key any) {
+	ui.Row().Style(settingsRow).Children(func() {
+		ui.Text(label).Style(settingsLabel)
+		switch k := key.(type) {
+		case string:
+			ui.Text(k).Style(refKeyBadge)
+		case func() string:
+			ui.Text(k).Style(refKeyBadge)
+		}
 	})
 }
 
 func indexOf(list []string, v string) int {
-	for i, s := range list {
-		if s == v {
+	for i, sv := range list {
+		if sv == v {
 			return i
 		}
 	}

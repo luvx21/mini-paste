@@ -14,7 +14,7 @@ import (
 
 var (
 	rootRow   = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch))
-	toolBtn   = s.Of(s.Width(26), s.Height(26), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.TextColor(s.Palette.TextMuted), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)), s.Pressed(s.Scale(0.92)))
+	toolBtn   = s.Of(s.Width(22), s.Height(26), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.TextColor(s.Palette.TextMuted), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)), s.Pressed(s.Scale(0.92)))
 	sideRow   = s.Of(s.Padding(4, 10), s.Gap(8), s.Height(30), s.Radius(8), s.Align(s.Center), s.TextColor(s.Palette.Text), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	sideRowOn = s.Of(s.Background(s.Transparent), s.TextColor(s.Hex("#FFFFFF")), s.Hover(s.Background(s.Transparent)))
 )
@@ -147,40 +147,40 @@ func (a *App) sidebar(vibrant ui.Reader[bool]) {
 	})
 }
 
+func toolButton[V ui.SVGValue](label string, icon V, onClick func()) {
+	ui.Box().Style(toolBtn).Label(label).Tooltip(label).OnClick(onClick).Children(func() {
+		ui.Icon(icon).Style(s.FontSize(13))
+	})
+}
+
 func (a *App) collapsedSidebar(vibrant ui.Reader[bool]) {
 	st := s.Of(s.Width(44), s.NoShrink(true), s.Padding(10, 6), s.Gap(10), s.Align(s.Center))
 	if !vibrant.Peek() {
 		st = s.Of(st, s.Background(theme.ThemeSidebar()))
 	}
-	ui.Column().Style(st).Children(func() {
-		ui.Box().Style(toolBtn).Tooltip(i18n.L("menu.panel")).OnClick(func() {
+	ui.Column().Style(st).Tooltip(i18n.L("panel.collapsedHint")).ContextMenu(func(m *ui.Menu) {
+		if a.pinned.Peek() {
+			m.Item(i18n.L("panel.unpin")).OnClick(a.togglePin)
+		} else {
+			m.Item(i18n.L("panel.pin")).OnClick(a.togglePin)
+		}
+		m.Item(i18n.L("panel.newBoard")).OnClick(func() {
+			a.newBoardName.Set("")
+			a.newBoardOpen.Set(true)
+		})
+		m.Item(i18n.L("panel.layout")).OnClick(a.cycleLayout)
+	}).Children(func() {
+		toolButton(i18n.L("panel.expand"), icons.IconChevronR, func() {
 			a.sidebarCollapsed.Set(false)
 			a.cfg.SidebarCollapsed = false
 			a.saveSettings()
-		}).Children(func() { ui.Icon(icons.IconChevronR).Style(s.FontSize(13)) })
-		a.pinButton()
-		ui.Box().Style(toolBtn).Tooltip(i18n.L("panel.newBoard")).OnClick(func() {
-			a.newBoardName.Set("")
-			a.newBoardOpen.Set(true)
-		}).Children(func() { ui.Icon(icons.IconPlus).Style(s.FontSize(13)) })
-		ui.Box().Style(toolBtn).Tooltip(i18n.L("settings.historyLayout")).OnClick(a.cycleLayout).Children(func() {
-			ui.Icon(func() *ui.SVG {
-				switch a.layout.Get() {
-				case "grid":
-					return icons.IconList
-				case "vertical":
-					return icons.IconColumns
-				default:
-					return icons.IconGrid
-				}
-			}).Style(s.FontSize(13))
 		})
-		ui.Box().Style(toolBtn).Tooltip(i18n.L("panel.search")).OnClick(func() {
+		toolButton(i18n.L("panel.search"), icons.IconSearch, func() {
 			a.sidebarCollapsed.Set(false)
 			a.cfg.SidebarCollapsed = false
 			a.searchOpen.Set(true)
 			a.saveSettings()
-		}).Children(func() { ui.Icon(icons.IconSearch).Style(s.FontSize(13)) })
+		})
 		ui.Divider()
 		ui.ScrollView().Style(s.Grow(1)).Children(func() {
 			ui.Column().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -198,15 +198,15 @@ func (a *App) collapsedSidebar(vibrant ui.Reader[bool]) {
 }
 
 func (a *App) pinButton() {
-	pinned := func() bool { return a.pinned.Get() }
+	label := func() string {
+		if a.pinned.Get() {
+			return i18n.L("panel.unpin")
+		}
+		return i18n.L("panel.pin")
+	}
 	ui.Box().Style(s.Of(toolBtn,
-		s.When(pinned, s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Accent)))).
-		Tooltip(func() string {
-			if a.pinned.Peek() {
-				return i18n.L("panel.unpin")
-			}
-			return i18n.L("panel.pin")
-		}).OnClick(a.togglePin).Children(func() {
+		s.When(func() bool { return a.pinned.Get() }, s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Accent)))).
+		Label(label).Tooltip(label).OnClick(a.togglePin).Children(func() {
 		ui.Icon(func() *ui.SVG {
 			if a.pinned.Get() {
 				return icons.IconPin
@@ -218,46 +218,35 @@ func (a *App) pinButton() {
 
 func (a *App) sidebarToolbar() {
 	ui.Row().Style(s.Gap(4), s.Height(28), s.Align(s.Center)).Children(func() {
-		ui.Box().Style(toolBtn).Tooltip(i18n.L("menu.panel")).OnClick(func() {
+		toolButton(i18n.L("panel.collapse"), icons.IconChevronL, func() {
 			a.sidebarCollapsed.Set(true)
 			a.cfg.SidebarCollapsed = true
 			a.saveSettings()
-		}).Children(func() { ui.Icon(icons.IconChevronL).Style(s.FontSize(13)) })
+		})
 		a.pinButton()
-		if a.query.Peek() != "" {
-			ui.Box().Style(toolBtn).Tooltip(i18n.L("panel.clear")).OnClick(func() {
-				a.query.Set("")
-				a.refresh()
-			}).Children(func() { ui.Icon(icons.IconClose).Style(s.FontSize(11)) })
-		}
-		ui.Box().Style(toolBtn).Tooltip(i18n.L("panel.newBoard")).OnClick(func() {
+		toolButton(i18n.L("panel.newBoard"), icons.IconPlus, func() {
 			a.newBoardName.Set("")
 			a.newBoardOpen.Set(true)
-		}).Children(func() { ui.Icon(icons.IconPlus).Style(s.FontSize(13)) })
-		ui.Box().Style(toolBtn).Tooltip(i18n.L("settings.historyLayout")).OnClick(a.cycleLayout).Children(func() {
-			ui.Icon(func() *ui.SVG {
-				switch a.layout.Get() {
-				case "grid":
-					return icons.IconList
-				case "vertical":
-					return icons.IconColumns
-				default:
-					return icons.IconGrid
-				}
-			}).Style(s.FontSize(13))
 		})
-		ui.Box().Style(toolBtn).Tooltip(i18n.L("panel.selection.count", 0)).OnClick(a.toggleSelectionMode).Children(func() {
-			ui.Icon(func() *ui.SVG {
-				if a.selectionMode.Get() {
-					return icons.IconCheck
-				}
-				return icons.IconCheckOff
-			}).Style(s.FontSize(14))
-		})
-		ui.Spacer()
-		ui.Box().Style(toolBtn).Tooltip(i18n.L("panel.search")).OnClick(func() {
+		toolButton(i18n.L("panel.layout"), func() *ui.SVG {
+			switch a.layout.Get() {
+			case "grid":
+				return icons.IconList
+			case "vertical":
+				return icons.IconColumns
+			default:
+				return icons.IconGrid
+			}
+		}, a.cycleLayout)
+		toolButton(i18n.L("panel.selection.mode"), func() *ui.SVG {
+			if a.selectionMode.Get() {
+				return icons.IconCheck
+			}
+			return icons.IconCheckOff
+		}, a.toggleSelectionMode)
+		toolButton(i18n.L("panel.search"), icons.IconSearch, func() {
 			a.searchOpen.Set(!a.searchOpen.Peek())
-		}).Children(func() { ui.Icon(icons.IconSearch).Style(s.FontSize(13)) })
+		})
 	})
 }
 

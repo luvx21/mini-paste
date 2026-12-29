@@ -37,3 +37,7 @@ check: test lint
 clean:
 	rm -f $(APP)
 	rm -rf $(BUILD_DIR) dist .mygo
+
+install: app
+	-rm -r /Applications/Mini\ Clipboard\ Go.app
+	mv ./build/darwin-arm64/Mini\ Clipboard\ Go.app /Applications

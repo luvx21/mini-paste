@@ -288,6 +288,12 @@ func (s *IndexStore) Pin(id, boardID string) {
 	s.persist()
 }
 
+func (s *IndexStore) IsPinned(id, boardID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.boardItems[boardID][id]
+}
+
 func (s *IndexStore) Unpin(id, boardID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

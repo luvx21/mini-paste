@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mini Clipboard Go · 界面原型</title>
+<style>
+:root {
+  --bg: #f2f2f6;
+  --panel: #ffffff;
+  --sidebar: #f5f5f8;
+  --card: #ffffff;
+  --text: #1c1c1e;
+  --muted: #8e8e93;
+  --border: #e5e5ea;
+  --hover: #ececf1;
+  --accent: #007aff;
+  --accent-soft: rgba(0,122,255,.12);
+  --shadow: 0 14px 40px rgba(0,0,0,.12), 0 2px 8px rgba(0,0,0,.06);
+  --grad: linear-gradient(90deg,#8e7cf0,#a792f6);
+  --radius: 14px;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 28px 24px 48px; min-height: 100vh;
+  background: var(--bg); color: var(--text);
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
+.sub { color: var(--muted); font-size: 12px; margin: 0 0 18px; }
+.tabs { display: flex; gap: 6px; margin-bottom: 20px; }
+.tab {
+  border: 1px solid var(--border); background: var(--panel); color: var(--text);
+  padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 500;
+}
+.tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.scene { display: none; }
+.scene.active { display: block; }
+.window {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+  box-shadow: var(--shadow); overflow: hidden; position: relative;
+}
+.window-title {
+  height: 30px; background: #fbfbfd; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 7px; padding: 0 12px;
+}
+.dot { width: 10px; height: 10px; border-radius: 50%; }
+.dot.r { background: #ff5f57; } .dot.y { background: #febc2e; } .dot.g { background: #28c840; }
+.window-title span { margin-left: 8px; color: var(--muted); font-size: 11px; }
+
+/* ---------- 主面板 ---------- */
+.panel { width: 940px; height: 320px; display: flex; }
+.sidebar {
+  width: 180px; flex: none; background: var(--sidebar); padding: 10px 10px 10px 10px;
+  display: flex; flex-direction: column; gap: 8px; border-right: 1px solid var(--border);
+}
+.sidebar.collapsed { width: 44px; padding: 10px 6px; align-items: center; }
+.toolbar { display: flex; gap: 4px; height: 28px; align-items: center; }
+.tbtn {
+  width: 22px; height: 26px; flex: none; border-radius: 7px; display: flex; align-items: center;
+  justify-content: center; cursor: pointer; color: var(--muted); position: relative;
+}
+.tbtn:hover { background: var(--hover); color: var(--text); }
+.tbtn.on { background: var(--hover); color: var(--accent); }
+.tbtn svg { width: 13px; height: 13px; }
+.tbtn[data-tip]:hover::after, .board[data-tip]:hover::after {
+  content: attr(data-tip); position: absolute; left: 50%; top: 30px; transform: translateX(-50%);
+  background: #2c2c2e; color: #fff; font-size: 11px; padding: 3px 7px; border-radius: 5px;
+  white-space: nowrap; z-index: 40; pointer-events: none;
+}
+.boards { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.board {
+  display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px;
+  border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500; position: relative;
+}
+.board:hover { background: var(--hover); }
+.board.active { background: var(--grad); color: #fff; }
+.board .dotc { width: 10px; height: 10px; border-radius: 50%; flex: none; border: 1px solid rgba(255,255,255,.5); }
+.board .star { font-size: 11px; color: #fbbf24; }
+.board-list-collapsed { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 4px; }
+.cdot { width: 12px; height: 12px; border-radius: 50%; cursor: pointer; }
+.cdot.active { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sep-v { width: 1px; background: var(--border); flex: none; }
+.cards { flex: 1; display: flex; gap: 12px; padding: 12px; overflow: auto; align-items: flex-start; }
+.card {
+  width: 290px; height: 236px; flex: none; border-radius: 16px; background: var(--card);
+  border: 1px solid transparent; overflow: hidden; position: relative; cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0,0,0,.06); display: flex; flex-direction: column;
+  transition: transform .12s, box-shadow .12s;
+}
+.card:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(0,0,0,.11); }
+.card.selected { border: 2px solid #8e7cf0; box-shadow: 0 0 0 3px rgba(142,124,240,.18); }
+.card-head { height: 36px; flex: none; display: flex; align-items: center; padding: 0 10px; color: #fff; font-size: 12px; font-weight: 600; }
+.app-badge {
+  position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border-radius: 6px;
+  background: rgba(255,255,255,.28); border: 1px solid rgba(255,255,255,.7);
+  display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: #fff;
+}
+.card-body {
+  flex: 1; min-height: 0; padding: 10px 12px 6px; overflow-y: auto; overflow-x: hidden;
+  font-size: 13px; line-height: 1.35; white-space: pre-wrap; word-break: break-word; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: rgba(142,142,147,.45) transparent;
+}
+.card-body::-webkit-scrollbar { width: 6px; }
+.card-body::-webkit-scrollbar-thumb { background: rgba(142,142,147,.45); border-radius: 3px; }
+.card-body::-webkit-scrollbar-track { background: transparent; }
+.code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 12px; white-space: pre-wrap; }
+.kw { color: #d73a49; font-weight: 700; } .fn { color: #6f42c1; } .str { color: #032f62; }
+.card-meta { display: flex; justify-content: space-between; padding: 0 12px 10px; color: var(--muted); font-size: 11px; }
+.card-actions { display: none; border-top: 1px solid var(--border); padding: 4px 6px; gap: 4px; }
+.card.selected .card-actions { display: flex; }
+.card-actions button {
+  flex: 1; height: 30px; border: 0; border-radius: 7px; background: transparent; cursor: pointer; font-size: 11px; font-weight: 500;
+}
+.card-actions button:hover { background: var(--hover); }
+.c-blue { color: #007aff; } .c-teal { color: #30b0c0; } .c-orange { color: #ff9500; }
+.c-purple { color: #5856d6; } .c-red { color: #ff3b30; }
+.swatch-card { width: 100%; height: 100%; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 600; }
+
+/* ---------- 右键菜单 ---------- */
+.ctx-menu {
+  position: fixed; display: none; min-width: 168px; padding: 5px; z-index: 100;
+  background: rgba(255,255,255,.96); backdrop-filter: blur(18px);
+  border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.16);
+}
+.ctx-menu.show { display: block; }
+.ctx-menu div {
+  padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; display: flex; align-items: center; gap: 8px;
+}
+.ctx-menu div:hover { background: var(--accent); color: #fff; }
+.ctx-menu .danger:hover { background: #ff3b30; }
+
+/* ---------- 设置窗口 ---------- */
+.settings { width: 760px; height: 540px; display: flex; }
+.settings-nav {
+  width: 180px; flex: none; background: var(--sidebar); padding: 16px 12px;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
+.brand-icon {
+  width: 30px; height: 30px; border-radius: 9px; background: var(--accent); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-size: 15px;
+}
+.brand b { font-size: 16px; }
+.nav-list { display: flex; flex-direction: column; gap: 4px; }
+.nav-item {
+  height: 36px; border-radius: 8px; display: flex; align-items: center; gap: 10px;
+  padding: 0 10px; cursor: pointer; font-size: 13px; font-weight: 500; color: var(--text);
+}
+.nav-item svg { width: 14px; height: 14px; color: var(--muted); }
+.nav-item.active { background: var(--grad); color: #fff; }
+.nav-item.active svg { color: #fff; }
+.ref-group { font-size: 12px; font-weight: 600; color: var(--muted); margin: 4px 0 6px; }
+.ref-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 40px; padding: 0 16px; border-bottom: 1px solid var(--border); font-size: 13px;
+}
+.ref-row:last-child { border-bottom: 0; }
+.ref-row span:last-child {
+  font: 10px/1 "SF Mono", Menlo, Consolas, monospace; color: var(--muted);
+  background: var(--panel); border: 1px solid var(--border); border-radius: 4px;
+  padding: 4px 6px; white-space: nowrap;
+}
+.nav-foot { margin-top: auto; color: var(--muted); font-size: 11px; padding: 0 4px; }
+.settings-content { flex: 1; padding: 20px 24px; overflow: auto; }
+.settings-content h2 { font-size: 18px; margin: 0; font-weight: 600; }
+.settings-content .hint { font-size: 11px; color: var(--muted); margin: 2px 0 14px; }
+.settings-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 4px 16px;
+}
+.set-row { min-height: 40px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); }
+.set-row:last-child { border-bottom: 0; }
+.set-row > label { flex: 1; font-size: 13px; }
+.unit { font-size: 11px; color: var(--muted); }
+.num {
+  display: flex; align-items: center; gap: 4px;
+}
+.num input {
+  width: 52px; height: 26px; text-align: center; border: 1px solid var(--border);
+  border-radius: 6px; background: var(--panel); color: var(--text); font-size: 12px; outline: none;
+}
+.num input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.num button {
+  width: 24px; height: 26px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--panel); cursor: pointer; color: var(--text); font-size: 13px;
+}
+.num button:hover { background: var(--hover); }
+.segmented {
+  display: inline-flex; background: var(--hover); border: 1px solid var(--border);
+  border-radius: 8px; padding: 2px; width: 210px;
+}
+.segmented button {
+  flex: 1; border: 0; background: transparent; border-radius: 6px; height: 26px;
+  font-size: 12px; cursor: pointer; color: var(--text); white-space: nowrap;
+}
+.segmented button.active { background: var(--panel); box-shadow: 0 1px 3px rgba(0,0,0,.1); font-weight: 500; }
+.slider-wrap { padding: 10px 0 12px; border-bottom: 1px solid var(--border); }
+.slider-wrap:last-child { border-bottom: 0; }
+.slider-wrap input[type=range] { width: 100%; accent-color: var(--accent); margin: 8px 0 2px; }
+.marks { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.shortcut {
+  width: 190px; height: 28px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--hover); display: flex; align-items: center; justify-content: center;
+  gap: 8px; font-size: 12px; cursor: pointer; position: relative;
+}
+.shortcut:hover { background: var(--hover); border-color: var(--accent); }
+.shortcut .clear {
+  position: absolute; right: 7px; width: 15px; height: 15px; border-radius: 50%;
+  background: #c7c7cc; color: #fff; font-size: 10px; display: flex; align-items: center; justify-content: center;
+}
+
+/* ---------- 弹窗 ---------- */
+.dialogs { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+.dialog {
+  width: 300px; background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+  padding: 16px; box-shadow: var(--shadow);
+}
+.d-head { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+.d-icon {
+  width: 30px; height: 30px; border-radius: 9px; flex: none; color: #fff;
+  display: flex; align-items: center; justify-content: center; font-size: 15px;
+}
+.d-title { font-size: 14px; font-weight: 600; }
+.d-sub { font-size: 11px; color: var(--muted); }
+.d-input {
+  width: 100%; height: 30px; border: 1px solid var(--border); border-radius: 8px;
+  padding: 0 10px; font-size: 13px; color: var(--text); outline: none; background: var(--panel);
+}
+.d-input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.d-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.btn {
+  height: 28px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--panel); font-size: 12px; font-weight: 500; cursor: pointer; color: var(--text);
+}
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { opacity: .88; }
+.swatches { display: flex; gap: 10px; margin: 10px 0 12px; align-items: center; }
+.swatch {
+  width: 24px; height: 24px; border-radius: 50%; cursor: pointer; border: 2px solid transparent;
+  transition: transform .1s;
+}
+.swatch:hover { transform: scale(1.15); }
+.swatch.active { border-color: var(--text); transform: scale(1.1); }
+.hex-row { display: flex; gap: 8px; align-items: center; }
+.hex-preview { width: 24px; height: 24px; border-radius: 7px; border: 1px solid var(--border); flex: none; }
+.toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  background: rgba(28,28,30,.9); color: #fff; font-size: 12px; padding: 7px 14px;
+  border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 200;
+}
+.toast.show { opacity: 1; }
+.note { font-size: 11px; color: var(--muted); margin-top: 12px; }
+</style>
+</head>
+<body>
+<h1>Mini Clipboard Go · 界面原型</h1>
+<p class="sub">对应当前 Go 实现：等距工具栏、卡片内容滚动、右键菜单、统一弹窗、四个设置入口（含快捷键速查）。可点击体验。</p>
+<div class="tabs">
+  <button class="tab active" data-scene="panel">主面板</button>
+  <button class="tab" data-scene="settings">设置窗口</button>
+  <button class="tab" data-scene="dialogs">弹窗</button>
+</div>
+
+<!-- 主面板 -->
+<div class="scene active" id="scene-panel">
+  <div class="window panel" id="panel">
+    <div class="sidebar" id="sidebar">
+      <div class="toolbar" id="toolbar">
+        <div class="tbtn" data-tip="折叠侧栏" id="btn-collapse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg></div>
+        <div class="tbtn" data-tip="钉住面板" id="btn-pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6z"/></svg></div>
+        <div class="tbtn" data-tip="新增分组" id="btn-new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></div>
+        <div class="tbtn" data-tip="切换布局" id="btn-layout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
+        <div class="tbtn" data-tip="多选" id="btn-multi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/></svg></div>
+        <div class="tbtn" data-tip="搜索" id="btn-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></div>
+      </div>
+      <div class="boards" id="boards">
+        <div class="board active" data-board="clipboard"><span class="dotc" style="background:#8c7cf0"></span>剪贴板</div>
+        <div class="board" data-board="fav"><span class="dotc" style="background:#f59e0b"></span><span class="star">★</span>收藏</div>
+        <div class="board" data-board="work" data-tip="右键编辑分组"><span class="dotc" style="background:#34c759"></span>工作</div>
+      </div>
+      <div class="board-list-collapsed" id="collapsed-boards" style="display:none">
+        <div class="cdot active" data-board="clipboard" style="background:#8c7cf0"></div>
+        <div class="cdot" data-board="fav" style="background:#f59e0b"></div>
+        <div class="cdot" data-board="work" style="background:#34c759"></div>
+      </div>
+    </div>
+    <div class="sep-v"></div>
+    <div class="cards" id="cards"></div>
+  </div>
+  <p class="note">提示：长文本卡片可在正文区域滚动查看；右键卡片可「收藏 / 复制为纯文本」；右键折叠侧栏可「钉住 / 新增分组 / 切换布局」。</p>
+</div>
+
+<!-- 设置窗口 -->
+<div class="scene" id="scene-settings">
+  <div class="window settings">
+    <div class="settings-nav">
+      <div class="brand"><div class="brand-icon">▣</div><b>设置</b></div>
+      <div class="nav-list">
+        <div class="nav-item active" data-nav="general"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>通用</div>
+        <div class="nav-item" data-nav="panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>面板位置</div>
+        <div class="nav-item" data-nav="shortcuts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>快捷键</div>
+        <div class="nav-item" data-nav="ref"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h16"/></svg>快捷键速查</div>
+      </div>
+      <div class="nav-foot">修改后立即保存生效</div>
+    </div>
+    <div class="settings-content" id="settings-content"></div>
+  </div>
+</div>
+
+<!-- 弹窗 -->
+<div class="scene" id="scene-dialogs">
+  <div class="dialogs">
+    <div class="dialog">
+      <div class="d-head">
+        <div class="d-icon" style="background:#007aff">T</div>
+        <div><div class="d-title">重命名</div><div class="d-sub">修改卡片显示名称</div></div>
+      </div>
+      <input class="d-input" value="text" placeholder="名称">
+      <div class="d-actions"><button class="btn">取消</button><button class="btn primary">保存</button></div>
+    </div>
+    <div class="dialog">
+      <div class="d-head">
+        <div class="d-icon" style="background:#8c7cf0">★</div>
+        <div><div class="d-title">编辑分组名称</div><div class="d-sub">收藏</div></div>
+      </div>
+      <input class="d-input" value="收藏" placeholder="名称">
+      <div class="d-actions"><button class="btn">取消</button><button class="btn primary">保存</button></div>
+    </div>
+    <div class="dialog">
+      <div class="d-head">
+        <div class="d-icon" style="background:#8c7cf0">◉</div>
+        <div><div class="d-title">修改分组颜色</div><div class="d-sub">收藏</div></div>
+      </div>
+      <div class="d-sub" style="margin-bottom:4px">选择预设颜色或输入色值</div>
+      <div class="swatches" id="swatches"></div>
+      <div class="hex-row"><div class="hex-preview" id="hex-preview"></div><input class="d-input" id="hex-input" value="#8C7CF0" placeholder="颜色名称或 #RRGGBB"></div>
+      <div class="d-actions"><button class="btn">清除</button><button class="btn">取消</button><button class="btn primary">保存</button></div>
+    </div>
+  </div>
+  <p class="note">三个弹窗与卡片、侧栏使用同一套圆角、图标标题栏、输入框与按钮样式；支持回车保存。</p>
+</div>
+
+<div class="ctx-menu" id="ctx-menu"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const toastEl = document.getElementById('toast');
+let toastTimer;
+function toast(msg) {
+  toastEl.textContent = msg; toastEl.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1600);
+}
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+  document.querySelectorAll('.scene').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  document.getElementById('scene-' + b.dataset.scene).classList.add('active');
+  hideMenu();
+});
+
+/* ---- 卡片数据 ---- */
+const items = [
+  { id:'a', head:'长文本片段', headBg:'linear-gradient(90deg,#8e7cf0,#a792f6)', badge:'S', type:'text',
+    body:'ui.Span 解析，卡片按样式显示文本，保留高亮颜色、粗斜体与换行，不显示 HTML 源码。\n\n当文本行数超过卡片高度时，可直接在卡片内上下滚动查看完整内容，不会截断也不影响整卡点击选中、双击默认动作与右键菜单。\n\n第 3 段：滚动区域仅覆盖预览正文，顶栏、字符数/时间元信息以及底部操作栏保持固定；多选模式下仍可点击卡片任意位置切换选中。\n\n第 4 段：适合查看长日志、接口返回、文档段落或大段富文本，无需打开预览浮层即可浏览。', meta:'长文本 · 可滚动', fav:false },
+  { id:'b', head:'高亮代码', headBg:'linear-gradient(90deg,#34c759,#5ad17a)', badge:'V', type:'code',
+    body:'<span class="kw">func</span> <span class="fn">main</span>() {\n\t<span class="str">"hello &amp; world"</span>\n}', meta:'27 字符', fav:false },
+  { id:'c', head:'颜色', headBg:'linear-gradient(90deg,#ff9f0a,#ffbe4d)', badge:'F', type:'color',
+    body:'#8C7CF0', meta:'颜色', fav:false },
+  { id:'d', head:'链接', headBg:'linear-gradient(90deg,#007aff,#4da3ff)', badge:'C', type:'link',
+    body:'https://mygo.run/docs/ui', meta:'链接', fav:false }
+];
+let selected = 'a';
+let multi = false, selectedSet = new Set();
+function renderCards() {
+  const wrap = document.getElementById('cards');
+  wrap.innerHTML = '';
+  items.forEach(it => {
+    const card = document.createElement('div');
+    card.className = 'card' + ((multi ? selectedSet.has(it.id) : selected === it.id) ? ' selected' : '');
+    card.dataset.id = it.id;
+    let body = '';
+    if (it.type === 'code') body = '<div class="code">' + it.body + '</div>';
+    else if (it.type === 'color') body = '<div class="swatch-card" style="background:' + it.body + ';color:#fff">' + it.body + '</div>';
+    else if (it.type === 'link') body = '<span style="color:#007aff">' + it.body + '</span>';
+    else body = it.body;
+    card.innerHTML =
+      '<div class="card-head" style="background:' + it.headBg + '">' + it.head + '</div>' +
+      '<div class="app-badge">' + it.badge + '</div>' +
+      '<div class="card-body">' + body + '</div>' +
+      '<div class="card-meta"><span>' + it.meta + '</span><span>刚刚</span></div>' +
+      (it.fav ? '<div style="position:absolute;left:8px;top:42px;font-size:11px;color:#f59e0b">★ 已收藏</div>' : '') +
+      '<div class="card-actions">' +
+        '<button class="c-blue">复制</button><button class="c-teal">纯文本</button>' +
+        '<button class="c-orange">直接粘贴</button><button class="c-purple">加入分组</button>' +
+        '<button class="c-red">删除</button>' +
+      '</div>';
+    card.onclick = () => {
+      if (multi) { selectedSet.has(it.id) ? selectedSet.delete(it.id) : selectedSet.add(it.id); }
+      else selected = it.id;
+      renderCards();
+    };
+    card.oncontextmenu = e => { e.preventDefault(); showMenu(e.clientX, e.clientY, it); };
+    wrap.appendChild(card);
+  });
+}
+renderCards();
+
+/* ---- 右键菜单 ---- */
+const menu = document.getElementById('ctx-menu');
+function hideMenu() { menu.classList.remove('show'); }
+document.addEventListener('click', hideMenu);
+function showMenu(x, y, it) {
+  menu.innerHTML = '';
+  const favLabel = it.fav ? '取消收藏' : '收藏';
+  [favLabel, '复制为纯文本'].forEach(label => {
+    const row = document.createElement('div');
+    row.textContent = label;
+    row.onclick = e => {
+      e.stopPropagation(); hideMenu();
+      if (label === '收藏' || label === '取消收藏') {
+        it.fav = !it.fav; toast(label === '收藏' ? '已添加到收藏分组' : '已取消收藏');
+      } else toast('已复制为纯文本');
+      renderCards();
+    };
+    menu.appendChild(row);
+  });
+  menu.style.left = Math.min(x, innerWidth - 190) + 'px';
+  menu.style.top = Math.min(y, innerHeight - 100) + 'px';
+  menu.classList.add('show');
+}
+document.getElementById('boards').oncontextmenu = e => {
+  const row = e.target.closest('.board'); if (!row || row.dataset.board === 'clipboard') return;
+  e.preventDefault();
+  menu.innerHTML = '';
+  ['编辑名称…','修改颜色…','删除分组'].forEach((label, i) => {
+    const d = document.createElement('div'); d.textContent = label;
+    if (i === 2) d.classList.add('danger');
+    d.onclick = ev => { ev.stopPropagation(); hideMenu(); toast(label); };
+    menu.appendChild(d);
+  });
+  menu.style.left = e.clientX + 'px'; menu.style.top = e.clientY + 'px'; menu.classList.add('show');
+};
+
+/* ---- 工具栏交互 ---- */
+const sidebar = document.getElementById('sidebar');
+function toggleCollapse() {
+  sidebar.classList.toggle('collapsed');
+  const collapsed = sidebar.classList.contains('collapsed');
+  document.getElementById('boards').style.display = collapsed ? 'none' : 'flex';
+  document.getElementById('collapsed-boards').style.display = collapsed ? 'flex' : 'none';
+  document.getElementById('toolbar').innerHTML = collapsed
+    ? '<div class="tbtn" data-tip="展开侧栏" id="btn-expand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg></div>' +
+      '<div class="tbtn" data-tip="搜索" id="btn-search2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></div>'
+    : '<div class="tbtn" data-tip="折叠侧栏" id="btn-collapse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg></div>' +
+      '<div class="tbtn" data-tip="钉住面板" id="btn-pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6z"/></svg></div>' +
+      '<div class="tbtn" data-tip="新增分组"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></div>' +
+      '<div class="tbtn" data-tip="切换布局"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>' +
+      '<div class="tbtn" data-tip="多选" id="btn-multi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/></svg></div>' +
+      '<div class="tbtn" data-tip="搜索"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></div>';
+  bindToolbar();
+}
+function bindToolbar() {
+  const c = document.getElementById('btn-collapse'); if (c) c.onclick = toggleCollapse;
+  const e = document.getElementById('btn-expand'); if (e) e.onclick = toggleCollapse;
+  const s2 = document.getElementById('btn-search2'); if (s2) s2.onclick = () => toast('搜索');
+  const p = document.getElementById('btn-pin'); if (p) p.onclick = () => { p.classList.toggle('on'); p.dataset.tip = p.classList.contains('on') ? '取消钉住' : '钉住面板'; toast(p.dataset.tip); };
+  const m = document.getElementById('btn-multi'); if (m) m.onclick = () => { multi = !multi; selectedSet.clear(); m.classList.toggle('on'); toast(multi ? '已开启多选' : '已退出多选'); renderCards(); };
+  document.querySelectorAll('#toolbar .tbtn:not([id])').forEach(b => b.onclick = () => toast(b.dataset.tip));
+}
+document.getElementById('btn-collapse').onclick = toggleCollapse;
+bindToolbar();
+sidebar.oncontextmenu = e => {
+  if (!sidebar.classList.contains('collapsed')) return;
+  e.preventDefault(); menu.innerHTML = '';
+  ['钉住面板','新增分组','切换布局'].forEach(label => {
+    const d = document.createElement('div'); d.textContent = label;
+    d.onclick = ev => { ev.stopPropagation(); hideMenu(); toast(label); };
+    menu.appendChild(d);
+  });
+  menu.style.left = e.clientX + 'px'; menu.style.top = e.clientY + 'px'; menu.classList.add('show');
+};
+
+/* ---- 设置页 ---- */
+const settingsState = { days:30, max:100, appearance:0, action:0, layout:0, vOffset:0, hOffset:0, hWidth:90, vHeight:90, gWidth:80, gHeight:80, radius:16, panel:'⇧⌘C', stack:'⇧⌘X' };
+function numControl(key, lo, hi, step, unit) {
+  const s = settingsState[key];
+  return '<div class="num"><input type="number" data-key="'+key+'" min="'+lo+'" max="'+hi+'" step="'+step+'" value="'+s+'">' +
+    '<button data-step="-'+step+'" data-key="'+key+'">−</button><button data-step="'+step+'" data-key="'+key+'">+</button></div>' +
+    (unit ? '<span class="unit">'+unit+'</span>' : '');
+}
+function segControl(key, labels) {
+  return '<div class="segmented">' + labels.map((l,i) =>
+    '<button data-seg="'+key+'" data-idx="'+i+'" class="'+(settingsState[key]===i?'active':'')+'">'+l+'</button>').join('') + '</div>';
+}
+function sliderControl(key, label, lo, hi, step, unit, marks) {
+  return '<div class="slider-wrap"><div class="set-row" style="border:0;min-height:28px"><label>'+label+'</label>' +
+    numControl(key, lo, hi, step, unit) + '</div>' +
+    '<input type="range" data-range="'+key+'" min="'+lo+'" max="'+hi+'" step="'+step+'" value="'+settingsState[key]+'">' +
+    '<div class="marks">'+marks.map(m=>'<span>'+m+'</span>').join('')+'</div></div>';
+}
+function renderSettings(nav) {
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.nav === nav));
+  const el = document.getElementById('settings-content');
+  let title, hint, body = '<div class="settings-card">';
+  if (nav === 'panel') {
+    title = '面板位置'; hint = '面板位置、尺寸与圆角';
+    const pm = ['40%','70%','100%'];
+    if (settingsState.layout === 1) {
+      body += sliderControl('gWidth','面板宽度',40,100,1,'%',pm) + sliderControl('gHeight','面板高度',40,100,1,'%',pm);
+    } else if (settingsState.layout === 2) {
+      body += sliderControl('hOffset','水平位置',-100,100,1,'',['左','居中','右']) + sliderControl('vHeight','面板高度',40,100,1,'%',pm);
+    } else {
+      body += sliderControl('vOffset','垂直位置',-100,100,1,'',['上','居中','下']) + sliderControl('hWidth','面板长度',40,100,1,'%',pm);
+    }
+    body += sliderControl('radius','面板圆角',0,48,1,'px',['0','24','48']);
+  } else if (nav === 'ref') {
+    title = '快捷键速查'; hint = '应用支持的全部快捷键';
+    body = '';
+    refGroups().forEach(([group, rows]) => {
+      body += '<div class="ref-group">'+group+'</div><div class="settings-card">' +
+        rows.map(([label, key]) => '<div class="ref-row"><span>'+label+'</span><span>'+key+'</span></div>').join('') +
+        '</div>';
+    });
+  } else if (nav === 'shortcuts') {
+    title = '快捷键'; hint = '自定义全局快捷键';
+    body += '<div class="set-row"><label>面板</label><div class="shortcut" data-sc="panel"><span>'+settingsState.panel+'</span><span class="clear">×</span></div></div>' +
+            '<div class="set-row"><label>顺序粘贴栈</label><div class="shortcut" data-sc="stack"><span>'+settingsState.stack+'</span><span class="clear">×</span></div></div>';
+  } else {
+    title = '通用'; hint = '历史保留与默认行为';
+    body += '<div class="set-row"><label>保留天数</label><div style="display:flex;gap:6px;align-items:center">'+numControl('days',7,365,1,'天')+'</div></div>' +
+            '<div class="set-row"><label>保留条数</label><div style="display:flex;gap:6px;align-items:center">'+numControl('max',50,500,50,'条')+'</div></div>' +
+            '<div class="set-row"><label>外观</label>'+segControl('appearance',['跟随系统','浅色','深色'])+'</div>' +
+            '<div class="set-row"><label>默认动作</label>'+segControl('action',['复制到剪贴板','直接粘贴'])+'</div>' +
+            '<div class="set-row"><label>历史布局</label>'+segControl('layout',['横向列表','网格布局','纵向列表'])+'</div>';
+  }
+  body += '</div>';
+  el.innerHTML = '<h2>'+title+'</h2><div class="hint">'+hint+'</div>' + body;
+  el.querySelectorAll('input[type=number]').forEach(inp => {
+    inp.onchange = () => {
+      const k = inp.dataset.key, v = Math.max(+inp.min, Math.min(+inp.max, +inp.value || +inp.min));
+      settingsState[k] = v; renderSettings(nav);
+    };
+  });
+  el.querySelectorAll('.num button').forEach(b => b.onclick = () => {
+    const k = b.dataset.key; settingsState[k] = Math.max(0, settingsState[k] + (+b.dataset.step)); renderSettings(nav);
+  });
+  el.querySelectorAll('input[type=range]').forEach(r => r.oninput = () => {
+    settingsState[r.dataset.range] = +r.value; renderSettings(nav);
+  });
+  el.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => {
+    settingsState[b.dataset.seg] = +b.dataset.idx; renderSettings(nav);
+  });
+  el.querySelectorAll('.shortcut').forEach(sc => sc.onclick = () => toast('按下新的组合键以录制'));
+}
+document.querySelectorAll('.nav-item').forEach(n => n.onclick = () => renderSettings(n.dataset.nav));
+renderSettings('general');
+
+/* ---- 快捷键速查入口 ---- */
+function sym(stored) {
+  return stored.split('+').map(p => ({shift:'⇧',cmd:'⌘',alt:'⌥',ctrl:'⌃'}[p] || p.toUpperCase())).join('');
+}
+function refGroups() {
+  return [
+    ['全局', [
+      ['呼出面板', sym(settingsState.panel) || '未设置'],
+      ['打开设置', '⌘,'],
+      ['顺序粘贴栈', sym(settingsState.stack) || '未设置']
+    ]],
+    ['面板内', [
+      ['快速粘贴', '⌘1…9'],
+      ['纯文本粘贴', '⇧↵ / ⇧⌘1…9'],
+      ['直接粘贴', '⌘↵'],
+      ['默认动作', '↵'],
+      ['搜索', '⌘F'],
+      ['快速预览', 'Space'],
+      ['关闭面板', 'Esc'],
+      ['删除所选', '⌘⌫'],
+      ['切换选择', '← ↑ ↓ →']
+    ]]
+  ];
+}
+
+/* ---- 颜色弹窗 ---- */
+const colors = ['red','orange','yellow','green','blue','indigo','purple','pink'];
+const hexes = ['#FF3B30','#FF9500','#FFCC00','#34C759','#007AFF','#5856D6','#8C7CF0','#FF2D55'];
+const sw = document.getElementById('swatches');
+hexes.forEach((h,i) => {
+  const d = document.createElement('div');
+  d.className = 'swatch' + (h === '#8C7CF0' ? ' active' : '');
+  d.style.background = h; d.title = colors[i];
+  d.onclick = () => {
+    document.querySelectorAll('.swatch').forEach(x => x.classList.remove('active'));
+    d.classList.add('active');
+    document.getElementById('hex-input').value = h;
+    document.getElementById('hex-preview').style.background = h;
+  };
+  sw.appendChild(d);
+});
+document.getElementById('hex-input').oninput = e => {
+  document.getElementById('hex-preview').style.background = e.target.value;
+};
+</script>
+</body>
+</html>
