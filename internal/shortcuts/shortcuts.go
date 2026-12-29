@@ -8,10 +8,9 @@ import (
 )
 
 func ParseStoredShortcut(s string) ui.KeyShortcut {
-	parts := strings.Split(strings.ToLower(strings.TrimSpace(s)), "+")
 	var mods ui.Modifiers
 	var key ui.Key
-	for _, p := range parts {
+	for p := range strings.SplitSeq(strings.ToLower(strings.TrimSpace(s)), "+") {
 		switch p {
 		case "cmd", "command", "super", "meta":
 			mods |= ui.Cmd

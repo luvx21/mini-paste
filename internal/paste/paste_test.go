@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"mini-clipboard-go/internal/model"
+	"mini-paste/internal/model"
 )
 
 func TestPlainTextOfRichHTML(t *testing.T) {

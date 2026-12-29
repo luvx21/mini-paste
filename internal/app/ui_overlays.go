@@ -9,11 +9,11 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"mini-clipboard-go/internal/i18n"
-	"mini-clipboard-go/internal/icons"
-	"mini-clipboard-go/internal/model"
-	"mini-clipboard-go/internal/paste"
-	"mini-clipboard-go/internal/theme"
+	"mini-paste/internal/i18n"
+	"mini-paste/internal/icons"
+	"mini-paste/internal/model"
+	"mini-paste/internal/paste"
+	"mini-paste/internal/theme"
 )
 
 var (
@@ -286,7 +286,7 @@ func (a *App) previewBody(item model.ClipItem) {
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 				ui.Image(b).Fit(ui.Contain).Style(s.Width(40), s.Height(40))
 				ui.Column().Style(s.Gap(2)).Children(func() {
-					ui.Text(filepathExt(item.ContentRef)).Style(s.FontSize(14), s.FontWeight(s.Semibold))
+					ui.Text(fileExtLabel(item.ContentRef)).Style(s.FontSize(14), s.FontWeight(s.Semibold))
 					ui.Text(paste.PlainTextOf(item)).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				})
 			})

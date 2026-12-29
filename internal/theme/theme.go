@@ -8,8 +8,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"mini-clipboard-go/internal/icons"
-	"mini-clipboard-go/internal/model"
+	"mini-paste/internal/icons"
+	"mini-paste/internal/model"
 )
 
 type HeaderPalette struct {

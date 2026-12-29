@@ -2,25 +2,31 @@
 package store
 
 import (
-	"crypto/rand"
-	"encoding/hex"
-	"encoding/json"
+	"cmp"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
+	"uuid"
 
-	"mini-clipboard-go/internal/config"
-	"mini-clipboard-go/internal/model"
+	"mini-paste/internal/config"
+	"mini-paste/internal/model"
 )
 
 const (
 	defaultBoardName = "剪贴板"
 	FavoritesBoard   = "收藏"
-	maxIndexTextLen  = 200_000
+	// 索引里只保留文本预览，全文落盘按需读取，避免历史全文常驻内存。
+	maxIndexTextRunes = 1200
+	maxIndexTextLen   = 200_000
+	maxContentCache   = 4 << 20
+	maxCompareText    = 4 << 20
 )
 
 type IndexStore struct {
@@ -34,16 +40,12 @@ type IndexStore struct {
 	boardItems        map[string]map[string]bool
 	hiddenFromHistory map[string]bool
 	contentCache      map[string]string
+	contentCacheBytes int
 	DefaultBoardID    string
 }
 
 func NewUUID() string {
-	var b [16]byte
-	_, _ = rand.Read(b[:])
-	b[6] = (b[6] & 0x0f) | 0x40
-	b[8] = (b[8] & 0x3f) | 0x80
-	return hex.EncodeToString(b[0:4]) + "-" + hex.EncodeToString(b[4:6]) + "-" +
-		hex.EncodeToString(b[6:8]) + "-" + hex.EncodeToString(b[8:10]) + "-" + hex.EncodeToString(b[10:16])
+	return uuid.New().String()
 }
 
 func NewIndexStore(dir string, settings *config.SettingsStore) *IndexStore {
@@ -71,7 +73,7 @@ func (s *IndexStore) loadSnapshot() {
 	data, err := os.ReadFile(s.indexPath)
 	if err == nil {
 		var snap model.Snapshot
-		if json.Unmarshal(data, &snap) == nil {
+		if json.Unmarshal(data, &snap, jsontext.AllowInvalidUTF8(true)) == nil {
 			s.items = snap.Items
 			s.pinboards = snap.Pinboards
 			for bid, ids := range snap.BoardItems {
@@ -83,6 +85,9 @@ func (s *IndexStore) loadSnapshot() {
 			}
 			for _, id := range snap.HiddenFromHistory {
 				s.hiddenFromHistory[id] = true
+			}
+			for i := range s.items {
+				s.items[i] = s.compactText(s.items[i])
 			}
 			var def *model.Pinboard
 			for i := range s.pinboards {
@@ -108,12 +113,7 @@ func (s *IndexStore) loadSnapshot() {
 }
 
 func (s *IndexStore) hasBoardNamed(name string) bool {
-	for _, b := range s.pinboards {
-		if b.Name == name {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(s.pinboards, func(b model.Pinboard) bool { return b.Name == name })
 }
 
 func (s *IndexStore) persist() {
@@ -124,16 +124,10 @@ func (s *IndexStore) persist() {
 		HiddenFromHistory: []string{},
 	}
 	for bid, set := range s.boardItems {
-		ids := make([]string, 0, len(set))
-		for id := range set {
-			ids = append(ids, id)
-		}
-		snap.BoardItems[bid] = ids
+		snap.BoardItems[bid] = slices.Sorted(maps.Keys(set))
 	}
-	for id := range s.hiddenFromHistory {
-		snap.HiddenFromHistory = append(snap.HiddenFromHistory, id)
-	}
-	data, err := json.MarshalIndent(snap, "", "  ")
+	snap.HiddenFromHistory = slices.Sorted(maps.Keys(s.hiddenFromHistory))
+	data, err := json.Marshal(snap, jsontext.WithIndent("  "), jsontext.AllowInvalidUTF8(true))
 	if err != nil {
 		return
 	}
@@ -147,10 +141,11 @@ func (s *IndexStore) persist() {
 func (s *IndexStore) Save(item model.ClipItem) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	item = s.ensurePermanentContent(item)
 	if item.ID == "" {
 		item.ID = NewUUID()
 	}
+	item = s.ensurePermanentContent(item)
+	item = s.compactText(item)
 	if item.CopiedAt.IsZero() {
 		item.CopiedAt = time.Now()
 	}
@@ -164,7 +159,7 @@ func (s *IndexStore) Save(item model.ClipItem) {
 		}
 	}
 	s.items = append([]model.ClipItem{item}, kept...)
-	delete(s.contentCache, item.ID)
+	s.dropCached(item.ID)
 	s.persist()
 	cfg := s.settings.Load()
 	s.cleanupExpired(cfg.HistoryRetentionDays)
@@ -175,12 +170,12 @@ func (s *IndexStore) Save(item model.ClipItem) {
 func (s *IndexStore) Delete(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.items = removeItem(s.items, id)
+	s.items = slices.DeleteFunc(s.items, func(it model.ClipItem) bool { return it.ID == id })
 	for bid := range s.boardItems {
 		delete(s.boardItems[bid], id)
 	}
 	delete(s.hiddenFromHistory, id)
-	delete(s.contentCache, id)
+	s.dropCached(id)
 	s.persist()
 }
 
@@ -203,21 +198,11 @@ func (s *IndexStore) DeleteFromCurrentBoard(id, boardID string) {
 		if pinned {
 			s.hiddenFromHistory[id] = true
 		} else {
-			s.items = removeItem(s.items, id)
-			delete(s.contentCache, id)
+			s.items = slices.DeleteFunc(s.items, func(it model.ClipItem) bool { return it.ID == id })
+			s.dropCached(id)
 		}
 	}
 	s.persist()
-}
-
-func removeItem(items []model.ClipItem, id string) []model.ClipItem {
-	out := items[:0]
-	for _, it := range items {
-		if it.ID != id {
-			out = append(out, it)
-		}
-	}
-	return out
 }
 
 func (s *IndexStore) Item(id string) (model.ClipItem, bool) {
@@ -239,10 +224,10 @@ func (s *IndexStore) Query(query string, filters model.SearchFilters, limit, off
 		if s.hiddenFromHistory[it.ID] {
 			continue
 		}
-		if len(filters.Types) > 0 && !containsType(filters.Types, it.Type) {
+		if len(filters.Types) > 0 && !slices.Contains(filters.Types, it.Type) {
 			continue
 		}
-		if len(filters.SourceApps) > 0 && !containsString(filters.SourceApps, it.SourceApp) {
+		if len(filters.SourceApps) > 0 && !slices.Contains(filters.SourceApps, it.SourceApp) {
 			continue
 		}
 		if query != "" {
@@ -307,7 +292,7 @@ func (s *IndexStore) ListPinboards() []model.Pinboard {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := append([]model.Pinboard{}, s.pinboards...)
-	sort.Slice(out, func(i, j int) bool { return out[i].Order < out[j].Order })
+	slices.SortFunc(out, func(a, b model.Pinboard) int { return cmp.Compare(a.Order, b.Order) })
 	return out
 }
 
@@ -410,7 +395,11 @@ func (s *IndexStore) UpdateText(id, text string) {
 		if s.items[i].ID == id {
 			s.items[i].Text = text
 			s.items[i].ContentRef = ""
-			delete(s.contentCache, id)
+			if s.items[i].Metadata != nil {
+				delete(s.items[i].Metadata, "plainRef")
+			}
+			s.items[i] = s.compactText(s.items[i])
+			s.dropCached(id)
 			s.persist()
 			return
 		}
@@ -423,8 +412,8 @@ func (s *IndexStore) isDuplicate(a, b model.ClipItem) bool {
 	}
 	switch a.Type {
 	case model.TypeText:
-		ta := strings.TrimSpace(a.Text)
-		tb := strings.TrimSpace(b.Text)
+		ta := strings.TrimSpace(s.fullTextOf(a))
+		tb := strings.TrimSpace(s.fullTextOf(b))
 		return ta != "" && ta == tb
 	case model.TypeLink:
 		ua := a.Metadata["url"]
@@ -492,17 +481,117 @@ func (s *IndexStore) aggregatedTextLocked(item model.ClipItem) string {
 	if u := item.Metadata["url"]; u != "" {
 		parts = append(parts, u)
 	}
-	if item.Type == model.TypeText && item.ContentRef != "" {
-		if data, err := os.ReadFile(item.ContentRef); err == nil {
-			parts = append(parts, string(data))
+	if item.Type == model.TypeText {
+		ref := item.Metadata["plainRef"]
+		if ref == "" {
+			ref = item.ContentRef
+		}
+		if ref != "" {
+			if text := readTextLimited(ref, maxIndexTextLen); text != "" {
+				parts = append(parts, text)
+			}
 		}
 	}
 	joined := strings.Join(parts, " ")
 	if len(joined) > maxIndexTextLen {
 		joined = joined[:maxIndexTextLen]
 	}
+	if s.contentCacheBytes+len(joined) > maxContentCache {
+		clear(s.contentCache)
+		s.contentCacheBytes = 0
+	}
 	s.contentCache[item.ID] = joined
+	s.contentCacheBytes += len(joined)
 	return joined
+}
+
+func (s *IndexStore) dropCached(id string) {
+	if old, ok := s.contentCache[id]; ok {
+		s.contentCacheBytes -= len(old)
+		if s.contentCacheBytes < 0 {
+			s.contentCacheBytes = 0
+		}
+		delete(s.contentCache, id)
+	}
+}
+
+// ClearCaches 释放按需文本缓存，面板隐藏时调用以降低常驻内存。
+func (s *IndexStore) ClearCaches() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	clear(s.contentCache)
+	s.contentCacheBytes = 0
+}
+
+// compactText 把超长文本移出索引：全文写入内容文件，索引仅保留预览。
+func (s *IndexStore) compactText(item model.ClipItem) model.ClipItem {
+	if item.Type != model.TypeText {
+		return item
+	}
+	preview, truncated := truncateRunes(item.Text, maxIndexTextRunes)
+	if !truncated {
+		return item
+	}
+	if item.ID == "" {
+		item.ID = NewUUID()
+	}
+	if item.Metadata == nil {
+		item.Metadata = map[string]string{}
+	}
+	if item.Metadata["plainRef"] != "" {
+		item.Text = preview
+		return item
+	}
+	if item.ContentRef == "" {
+		dst := filepath.Join(s.contentDir, item.ID+".txt")
+		if err := os.WriteFile(dst, []byte(item.Text), 0o644); err != nil {
+			return item
+		}
+		item.ContentRef = dst
+	} else {
+		dst := filepath.Join(s.contentDir, item.ID+".plain.txt")
+		if err := os.WriteFile(dst, []byte(item.Text), 0o644); err != nil {
+			return item
+		}
+		item.Metadata["plainRef"] = dst
+	}
+	item.Text = preview
+	return item
+}
+
+func (s *IndexStore) fullTextOf(item model.ClipItem) string {
+	if ref := item.Metadata["plainRef"]; ref != "" {
+		if text := readTextLimited(ref, maxCompareText); text != "" {
+			return text
+		}
+	}
+	if item.ContentRef != "" && item.Metadata["rich"] != "html" {
+		if text := readTextLimited(item.ContentRef, maxCompareText); text != "" {
+			return text
+		}
+	}
+	return item.Text
+}
+
+func readTextLimited(path string, limit int) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, int64(limit)))
+	if err != nil {
+		return ""
+	}
+	return string(data)
+}
+
+func truncateRunes(text string, limit int) (string, bool) {
+	runes := []rune(text)
+	if len(runes) <= limit {
+		return text, false
+	}
+	return string(runes[:limit]), true
 }
 
 func (s *IndexStore) pinnedIDs() map[string]bool {
@@ -558,7 +647,7 @@ func (s *IndexStore) cleanupExceeded(limit int) {
 	if excess <= 0 {
 		return
 	}
-	sort.Slice(nonPinned, func(i, j int) bool { return nonPinned[i].CopiedAt.Before(nonPinned[j].CopiedAt) })
+	slices.SortFunc(nonPinned, func(a, b model.ClipItem) int { return a.CopiedAt.Compare(b.CopiedAt) })
 	remove := map[string]bool{}
 	for _, it := range nonPinned[:excess] {
 		remove[it.ID] = true
@@ -571,12 +660,4 @@ func (s *IndexStore) cleanupExceeded(limit int) {
 	}
 	s.items = kept
 	s.persist()
-}
-
-func containsType(types []model.ClipType, t model.ClipType) bool {
-	return slices.Contains(types, t)
-}
-
-func containsString(list []string, s string) bool {
-	return slices.Contains(list, s)
 }

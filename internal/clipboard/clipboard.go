@@ -17,10 +17,10 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
 
-	"mini-clipboard-go/internal/config"
-	"mini-clipboard-go/internal/model"
-	"mini-clipboard-go/internal/platform"
-	"mini-clipboard-go/internal/store"
+	"mini-paste/internal/config"
+	"mini-paste/internal/model"
+	"mini-paste/internal/platform"
+	"mini-paste/internal/store"
 )
 
 var htmlTagRe = regexp.MustCompile(`<[^>]*>`)
@@ -67,7 +67,7 @@ func (m *ClipboardMonitor) poll() {
 	}
 	appName, bundleID := platform.FrontmostAppInfo()
 	cfg := m.settings.Load()
-	ignored := append(append([]string{}, cfg.IgnoredApps...), "dev.luvx.miniclipboard.go")
+	ignored := append(append([]string{}, cfg.IgnoredApps...), "dev.luvx.minipaste")
 	if slices.Contains(ignored, bundleID) {
 		return
 	}
@@ -177,7 +177,7 @@ func parseClipboard(appName, bundleID string) *model.ClipItem {
 }
 
 func writeTemp(ext string, data []byte) string {
-	f, err := os.CreateTemp("", "miniclipboard-*."+ext)
+	f, err := os.CreateTemp("", "minipaste-*."+ext)
 	if err != nil {
 		return ""
 	}
@@ -206,7 +206,7 @@ func parseWebURL(s string) (string, bool) {
 }
 
 func detectHexColor(s string) string {
-	h := strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(s)), "#")
+	h, _ := strings.CutPrefix(strings.ToUpper(strings.TrimSpace(s)), "#")
 	if len(h) != 6 && len(h) != 8 {
 		return ""
 	}

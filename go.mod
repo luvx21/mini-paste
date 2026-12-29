@@ -1,6 +1,8 @@
-module mini-clipboard-go
+module mini-paste
 
-go 1.27.5
+go 1.27.3
+
+tool github.com/egoist/mygo/cmd/mygo
 
 require (
 	github.com/ebitengine/purego v0.11.1
@@ -20,5 +22,3 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 )
-
-tool github.com/egoist/mygo/cmd/mygo

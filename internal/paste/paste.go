@@ -4,9 +4,11 @@ package paste
 import (
 	"context"
 	"encoding/base64"
+	"html"
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -15,11 +17,11 @@ import (
 	"github.com/egoist/mygo/plugins/permissionflow"
 	"github.com/egoist/mygo/transfer"
 
-	"mini-clipboard-go/internal/clipboard"
-	"mini-clipboard-go/internal/i18n"
-	"mini-clipboard-go/internal/model"
-	"mini-clipboard-go/internal/platform"
-	"mini-clipboard-go/internal/store"
+	"mini-paste/internal/clipboard"
+	"mini-paste/internal/i18n"
+	"mini-paste/internal/model"
+	"mini-paste/internal/platform"
+	"mini-paste/internal/store"
 )
 
 type PasteService struct {
@@ -155,9 +157,7 @@ func (p *PasteService) DeliverStack() {
 		return
 	}
 	if !asc {
-		for i, j := 0, len(seq)-1; i < j; i, j = i+1, j-1 {
-			seq[i], seq[j] = seq[j], seq[i]
-		}
+		slices.Reverse(seq)
 	}
 	if p.OnHidePanel != nil {
 		p.OnHidePanel()
@@ -260,6 +260,12 @@ func (p *PasteService) writeToPasteboard(item model.ClipItem, plain bool) {
 func PlainTextOf(item model.ClipItem) string {
 	switch item.Type {
 	case model.TypeText:
+		// 超长文本的全文落在 plainRef，优先读取，避免使用索引里的截断预览。
+		if ref := item.Metadata["plainRef"]; ref != "" {
+			if data, err := os.ReadFile(ref); err == nil {
+				return strings.TrimRight(string(data), "\r\n")
+			}
+		}
 		// 富文本条目保存的是 HTML 源文件，展示与纯文本复制应使用剪贴板原文。
 		if item.Metadata["rich"] == "html" && item.Text != "" {
 			return strings.TrimRight(item.Text, "\r\n")
@@ -300,23 +306,14 @@ func htmlAggregate(items []model.ClipItem) string {
 		switch it.Type {
 		case model.TypeLink:
 			u := PlainTextOf(it)
-			parts = append(parts, "<a href=\""+escapeHTML(u)+"\">"+escapeHTML(u)+"</a>")
+			parts = append(parts, "<a href=\""+html.EscapeString(u)+"\">"+html.EscapeString(u)+"</a>")
 		case model.TypeImage:
 			if data, err := os.ReadFile(it.ContentRef); err == nil {
-				parts = append(parts, "<img src=\"data:image/png;base64,"+encodeBase64(data)+"\"/>")
+				parts = append(parts, "<img src=\"data:image/png;base64,"+base64.StdEncoding.EncodeToString(data)+"\"/>")
 			}
 		default:
-			parts = append(parts, strings.ReplaceAll(escapeHTML(PlainTextOf(it)), "\n", "<br>"))
+			parts = append(parts, strings.ReplaceAll(html.EscapeString(PlainTextOf(it)), "\n", "<br>"))
 		}
 	}
 	return "<html><body>" + strings.Join(parts, "<br><br>") + "</body></html>"
-}
-
-func escapeHTML(s string) string {
-	r := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "\"", "&quot;", "'", "&#39;")
-	return r.Replace(s)
-}
-
-func encodeBase64(data []byte) string {
-	return base64.StdEncoding.EncodeToString(data)
 }

@@ -173,7 +173,7 @@ func FileIconBitmap(path string) *ui.Bitmap {
 	if !runtimeReady || path == "" {
 		return nil
 	}
-	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(path), "."))
+	ext, _ := strings.CutPrefix(strings.ToLower(filepath.Ext(path)), ".")
 	if ext == "" {
 		return nil
 	}

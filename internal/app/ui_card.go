@@ -2,46 +2,21 @@
 package app
 
 import (
-	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"mini-clipboard-go/internal/i18n"
-	"mini-clipboard-go/internal/icons"
-	"mini-clipboard-go/internal/model"
-	"mini-clipboard-go/internal/paste"
-	"mini-clipboard-go/internal/richtext"
-	"mini-clipboard-go/internal/store"
-	"mini-clipboard-go/internal/theme"
+	"mini-paste/internal/i18n"
+	"mini-paste/internal/icons"
+	"mini-paste/internal/model"
+	"mini-paste/internal/paste"
+	"mini-paste/internal/store"
+	"mini-paste/internal/theme"
 )
-
-var thumbCache = struct {
-	sync.Mutex
-	m map[string]*ui.Bitmap
-}{m: map[string]*ui.Bitmap{}}
-
-func thumbnail(path string) *ui.Bitmap {
-	thumbCache.Lock()
-	defer thumbCache.Unlock()
-	if b, ok := thumbCache.m[path]; ok {
-		return b
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil
-	}
-	b, err := ui.DecodeBitmapScaled(data, 256)
-	if err != nil {
-		return nil
-	}
-	thumbCache.m[path] = b
-	return b
-}
 
 var (
 	cardBase = s.Of(
@@ -78,9 +53,14 @@ func (a *App) cardView(item model.ClipItem, width, height float32) {
 		}
 	}
 	grad := theme.HeaderGradient(palette)
+	widthStyle := s.Width(width)
+	if width <= 0 {
+		// 宽度为 0 时撑满容器，纵向布局折叠侧栏后不留空白。
+		widthStyle = s.Width(s.Fill)
+	}
 	cardStyle := s.Of(
 		cardBase,
-		s.Width(width),
+		widthStyle,
 		s.Height(height),
 		s.NoShrink(true),
 		s.When(func() bool { return selected() || multi() }, s.Of(
@@ -195,7 +175,7 @@ func (a *App) cardView(item model.ClipItem, width, height float32) {
 					ui.Text(func() string {
 						for i, id := range a.selectedOrder.Get() {
 							if id == item.ID {
-								return itoa(i + 1)
+								return strconv.Itoa(i + 1)
 							}
 						}
 						return "✓"
@@ -286,8 +266,8 @@ func (a *App) cardPreview(item model.ClipItem) {
 		return
 	case model.TypeFile:
 		name := item.Text
-		if name == "" {
-			name = filepathBase(item.ContentRef)
+		if name == "" && item.ContentRef != "" {
+			name = filepath.Base(item.ContentRef)
 		}
 		ui.Box().Style(s.Of(box, s.Background(s.LightDark(s.Hex("#EFEFF4"), s.Hex("#2A2A2A"))), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Center), s.Justify(s.Center), s.Gap(8))).Children(func() {
 			if b := icons.FileIconBitmap(item.ContentRef); b != nil {
@@ -296,7 +276,7 @@ func (a *App) cardPreview(item model.ClipItem) {
 				ui.Icon(icons.IconFile).Style(s.FontSize(30), s.TextColor(s.Hex("#007AFF")))
 			}
 			ui.Column().Style(s.Gap(2), s.MaxWidth(160)).Children(func() {
-				ui.Text(filepathExt(item.ContentRef)).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.NoWrap(true))
+				ui.Text(fileExtLabel(item.ContentRef)).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.NoWrap(true))
 				ui.Text(name).Style(s.Of(cardMetaText, s.NoWrap(true)))
 			})
 		})
@@ -310,17 +290,15 @@ func (a *App) cardPreview(item model.ClipItem) {
 	}
 	// 富文本（如高亮代码）按原样式渲染，不显示 HTML 源码，也不退化为纯文本。
 	if item.Metadata["rich"] == "html" && item.ContentRef != "" {
-		if data, err := os.ReadFile(item.ContentRef); err == nil {
-			if spans := richtext.Spans(string(data)); len(spans) > 0 {
-				ui.ScrollView().Style(scroll).Children(func() {
-					ui.Show(func() bool { return !a.selectionMode.Get() }, func() {
-						ui.Spans(spans).Style(txtStyle).Selectable().ContextMenu(a.cardMenu(item))
-					}, func() {
-						ui.Spans(spans).Style(txtStyle).ContextMenu(a.cardMenu(item))
-					})
+		if spans := richSpans(item.ContentRef); len(spans) > 0 {
+			ui.ScrollView().Style(scroll).Children(func() {
+				ui.Show(func() bool { return !a.selectionMode.Get() }, func() {
+					ui.Spans(spans).Style(txtStyle).Selectable().ContextMenu(a.cardMenu(item))
+				}, func() {
+					ui.Spans(spans).Style(txtStyle).ContextMenu(a.cardMenu(item))
 				})
-				return
-			}
+			})
+			return
 		}
 	}
 	text := paste.PlainTextOf(item)
@@ -340,64 +318,27 @@ func (a *App) cardPreview(item model.ClipItem) {
 }
 
 func colorTextOn(hex string) s.Color {
-	v := strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(hex)), "#")
+	v, _ := strings.CutPrefix(strings.ToUpper(strings.TrimSpace(hex)), "#")
 	if len(v) != 6 {
 		return s.Hex("#FFFFFF")
 	}
-	var r, g, b int
-	for i := range 3 {
-		n, err := parseHexByte(v[i*2 : i*2+2])
-		if err != nil {
-			return s.Hex("#FFFFFF")
-		}
-		switch i {
-		case 0:
-			r = n
-		case 1:
-			g = n
-		case 2:
-			b = n
-		}
+	n, err := strconv.ParseUint(v, 16, 32)
+	if err != nil {
+		return s.Hex("#FFFFFF")
 	}
+	r, g, b := int(n>>16&0xFF), int(n>>8&0xFF), int(n&0xFF)
 	if 0.299*float64(r)+0.587*float64(g)+0.114*float64(b) > 186 {
 		return s.Hex("#000000")
 	}
 	return s.Hex("#FFFFFF")
 }
 
-func parseHexByte(s string) (int, error) {
-	v, err := strconv.ParseUint(s, 16, 8)
-	return int(v), err
-}
-
-func filepathBase(path string) string {
-	if path == "" {
-		return ""
-	}
-	if i := strings.LastIndexAny(path, "/\\"); i >= 0 {
-		return path[i+1:]
-	}
-	return path
-}
-
-func filepathExt(path string) string {
-	ext := strings.TrimPrefix(strings.ToUpper(strings.TrimPrefix(pathExt(path), ".")), "")
+func fileExtLabel(path string) string {
+	ext, _ := strings.CutPrefix(strings.ToUpper(filepath.Ext(path)), ".")
 	if ext == "" {
 		return "FILE"
 	}
 	return ext
-}
-
-func pathExt(path string) string {
-	for i := len(path) - 1; i >= 0; i-- {
-		if path[i] == '.' {
-			return path[i:]
-		}
-		if path[i] == '/' || path[i] == '\\' {
-			break
-		}
-	}
-	return ""
 }
 
 func relativeTime(t time.Time) string {
@@ -406,32 +347,10 @@ func relativeTime(t time.Time) string {
 	case d < time.Minute:
 		return "刚刚"
 	case d < time.Hour:
-		return itoa(int(d.Minutes())) + " 分钟前"
+		return strconv.Itoa(int(d.Minutes())) + " 分钟前"
 	case d < 24*time.Hour:
-		return itoa(int(d.Hours())) + " 小时前"
+		return strconv.Itoa(int(d.Hours())) + " 小时前"
 	default:
-		return itoa(int(d.Hours()/24)) + " 天前"
+		return strconv.Itoa(int(d.Hours()/24)) + " 天前"
 	}
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	neg := n < 0
-	if neg {
-		n = -n
-	}
-	var buf [20]byte
-	i := len(buf)
-	for n > 0 {
-		i--
-		buf[i] = byte('0' + n%10)
-		n /= 10
-	}
-	if neg {
-		i--
-		buf[i] = '-'
-	}
-	return string(buf[i:])
 }

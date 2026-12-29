@@ -1,18 +1,26 @@
-APP := mini-clipboard-go
+APP := mini-paste
+APP_NAME := Mini Paste
 GO ?= go
 BUILD_DIR := build
+PLATFORM ?= darwin/arm64
+PLATFORMS ?= darwin/arm64,darwin/amd64,linux/amd64,linux/arm64,windows/amd64,windows/arm64
+BUNDLE_DIR := $(BUILD_DIR)/$(subst /,-,$(PLATFORM))
 
-.PHONY: all build app run test fix vet lint check fmt clean
+.PHONY: all build app app-all run test fix vet lint check fmt clean install
 
 all: build
 
-## 编译命令行可执行文件
+## 编译当前平台命令行可执行文件（可用 GOOS/GOARCH 交叉编译）
 build:
-	$(GO) build -o $(APP) .
+	$(GO) build -o $(APP)$(if $(filter windows,$(GOOS)),.exe,) .
 
-## 使用 MyGo 打包 macOS 应用与 DMG
+## 使用 MyGo 构建应用，默认 macOS arm64；可指定 PLATFORM=darwin/amd64 或 linux/amd64 等
 app:
-	$(GO) tool mygo build
+	$(GO) tool mygo build -platform $(PLATFORM)
+
+## 一次构建全部桌面平台产物（macOS arm64/amd64 分别构建、Linux amd64/arm64、Windows amd64/arm64）
+app-all:
+	$(GO) tool mygo build -platform $(PLATFORMS)
 
 run:
 	$(GO) run .
@@ -35,9 +43,9 @@ lint: vet
 check: test lint
 
 clean:
-	rm -f $(APP)
+	rm -f $(APP) $(APP).exe
 	rm -rf $(BUILD_DIR) dist .mygo
 
 install: app
-	-rm -r /Applications/Mini\ Clipboard\ Go.app
-	mv ./build/darwin-arm64/Mini\ Clipboard\ Go.app /Applications
+	-rm -r "/Applications/$(APP_NAME).app"
+	mv "$(BUNDLE_DIR)/$(APP_NAME).app" /Applications

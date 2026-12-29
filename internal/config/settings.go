@@ -2,7 +2,8 @@
 package config
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"sync"
@@ -78,7 +79,7 @@ func (s *SettingsStore) Save(v AppSettings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v = normalizeSettings(v)
-	data, err := json.MarshalIndent(v, "", "  ")
+	data, err := json.Marshal(v, jsontext.WithIndent("  "))
 	if err != nil {
 		return err
 	}

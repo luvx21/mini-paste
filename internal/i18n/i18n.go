@@ -8,7 +8,6 @@ var zhStrings = map[string]string{
 	"menu.settings":                   "设置",
 	"menu.quit":                       "退出",
 	"settings.title":                  "设置",
-	"settings.subtitle":               "修改后立即保存生效",
 	"settings.unit.days":              "天",
 	"settings.unit.items":             "条",
 	"settings.unit.percent":           "%",

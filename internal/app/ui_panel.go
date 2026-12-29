@@ -5,11 +5,11 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"mini-clipboard-go/internal/i18n"
-	"mini-clipboard-go/internal/icons"
-	"mini-clipboard-go/internal/model"
-	"mini-clipboard-go/internal/store"
-	"mini-clipboard-go/internal/theme"
+	"mini-paste/internal/i18n"
+	"mini-paste/internal/icons"
+	"mini-paste/internal/model"
+	"mini-paste/internal/store"
+	"mini-paste/internal/theme"
 )
 
 var (
@@ -73,6 +73,7 @@ func (a *App) panelView() {
 		}
 	})
 	ui.Shortcut(ui.Cmd, ui.KeyF, func() { a.searchOpen.Set(true) })
+	ui.Shortcut(ui.Cmd, ui.KeyComma, a.openSettings)
 	for i := 1; i <= 9; i++ {
 		key := ui.Key0 + ui.Key(i)
 		idx := i
@@ -342,7 +343,7 @@ func (a *App) mainArea() {
 				ui.ScrollView().Style(s.Grow(1), s.Padding(12, 12)).Children(func() {
 					ui.Column().Style(s.Gap(12), s.Width(s.Fill)).Children(func() {
 						ui.For(a.items, func(it model.ClipItem) string { return it.ID }, func(it model.ClipItem) {
-							a.cardView(it, 240, 220)
+							a.cardView(it, 0, 220)
 						})
 					})
 				})

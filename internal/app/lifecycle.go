@@ -7,16 +7,13 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"mini-clipboard-go/internal/i18n"
-	"mini-clipboard-go/internal/icons"
-	"mini-clipboard-go/internal/shortcuts"
+	"mini-paste/internal/i18n"
+	"mini-paste/internal/icons"
+	"mini-paste/internal/shortcuts"
 )
 
-const (
-	// ⌘+, 打开设置；全局热键与菜单栏共用同一 accelerator。
-	settingsGlobalAccel = "Cmd+,"
-	settingsMenuAccel   = "Cmd+,"
-)
+// ⌘+, 仅在应用处于使用状态时生效：面板与设置窗口各自注册窗口内快捷键，托盘菜单显示同一组合键。
+const settingsMenuAccel = "Cmd+,"
 
 var showPanelAccel, stackAccel string
 
@@ -55,7 +52,7 @@ func Run(trayIcon []byte) error {
 		tray, err := mygo.NewTray(mygo.TrayOptions{
 			Icon:           trayIcon,
 			IconIsTemplate: true,
-			ToolTip:        "Mini Clipboard",
+			ToolTip:        "Mini Paste",
 			Menu:           buildTrayMenu(a),
 		})
 		if err != nil {
@@ -65,9 +62,6 @@ func Run(trayIcon []byte) error {
 		}
 
 		a.updateGlobalShortcut()
-		if err := mygo.GlobalShortcut.Register(settingsGlobalAccel, a.openSettings); err != nil {
-			log.Println("open settings shortcut:", err)
-		}
 	})
 
 	return mygo.App.Run()
@@ -144,6 +138,7 @@ func (a *App) openSettings() {
 		Height:    540,
 		MinWidth:  680,
 		MinHeight: 440,
+		Vibrancy:  mygo.VibrancySidebar,
 		Content:   ui.View(a.settingsView),
 	})
 }

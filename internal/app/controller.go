@@ -5,18 +5,20 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"mini-clipboard-go/internal/clipboard"
-	"mini-clipboard-go/internal/config"
-	"mini-clipboard-go/internal/i18n"
-	"mini-clipboard-go/internal/model"
-	"mini-clipboard-go/internal/paste"
-	"mini-clipboard-go/internal/store"
+	"mini-paste/internal/clipboard"
+	"mini-paste/internal/config"
+	"mini-paste/internal/i18n"
+	"mini-paste/internal/model"
+	"mini-paste/internal/paste"
+	"mini-paste/internal/store"
 )
 
 type App struct {
@@ -170,20 +172,52 @@ func (a *App) toast(msg string) {
 	}
 }
 
+func panelPosition(waX, waY, waW, waH int, layout string, vOffset, hOffset float64, w, h int) (int, int) {
+	x := waX + (waW-w)/2
+	y := waY + (waH-h)/2
+	switch layout {
+	case "horizontal":
+		y += int(float64(waH) * vOffset / 200)
+	case "vertical":
+		x += int(float64(waW) * hOffset / 200)
+	}
+	// 偏移到极限时窗口可能超出工作区：限制窗口完整留在屏幕内，避免部分内容被裁掉。
+	if w < waW {
+		x = min(max(x, waX), waX+waW-w)
+	} else {
+		x = waX
+	}
+	if h < waH {
+		y = min(max(y, waY), waY+waH-h)
+	} else {
+		y = waY
+	}
+	return x, y
+}
+
+// panelFrame 按当前布局与面板设置计算窗口位置和尺寸，切换布局时也要重新居中。
+func (a *App) panelFrame() (x, y, w, h int) {
+	w, h = a.panelSize()
+	d := a.targetDisplay()
+	x, y = panelPosition(d.WorkArea.X, d.WorkArea.Y, d.WorkArea.Width, d.WorkArea.Height,
+		a.cfg.Layout, a.cfg.PanelPositionVertical, a.cfg.PanelPositionHorizontal, w, h)
+	return x, y, w, h
+}
+
+func (a *App) applyPanelFrame() {
+	if a.panel == nil {
+		return
+	}
+	x, y, w, h := a.panelFrame()
+	a.panel.SetSize(w, h)
+	a.panel.SetPosition(x, y)
+}
+
 func (a *App) showPanel() {
 	if a.panel == nil {
 		return
 	}
-	w, h := a.panelSize()
-	d := a.targetDisplay()
-	x := d.WorkArea.X + (d.WorkArea.Width-w)/2
-	y := d.WorkArea.Y + (d.WorkArea.Height-h)/2
-	switch a.cfg.Layout {
-	case "horizontal":
-		y += int(float64(d.WorkArea.Height) * a.cfg.PanelPositionVertical / 200)
-	case "vertical":
-		x += int(float64(d.WorkArea.Width) * a.cfg.PanelPositionHorizontal / 200)
-	}
+	x, y, w, h := a.panelFrame()
 	a.panel.SetSize(w, h)
 	a.panel.SetPosition(x, y)
 	a.panel.Show()
@@ -198,9 +232,15 @@ func (a *App) hidePanel() {
 }
 
 func (a *App) forceHidePanel() {
-	if a.panel != nil && a.panel.IsVisible() {
-		a.panel.Hide()
+	if a.panel == nil || !a.panel.IsVisible() {
+		return
 	}
+	a.panel.Hide()
+	// 面板隐藏后释放缩略图、富文本与检索缓存，并让运行时尽快归还内存。
+	thumbCache.Clear()
+	spansCache.Clear()
+	a.store.ClearCaches()
+	time.AfterFunc(500*time.Millisecond, debug.FreeOSMemory)
 }
 
 func (a *App) togglePin() {
@@ -247,10 +287,7 @@ func (a *App) setLayout(v string) {
 	a.cfg.Layout = v
 	a.layout.Set(v)
 	a.saveSettings()
-	if a.panel != nil {
-		w, h := a.panelSize()
-		a.panel.SetSize(w, h)
-	}
+	a.applyPanelFrame()
 }
 
 func (a *App) selectedItem() (model.ClipItem, bool) {
@@ -340,7 +377,7 @@ func (a *App) toggleMultiSelect(id string) {
 	order := append([]string{}, a.selectedOrder.Peek()...)
 	if sel[id] {
 		delete(sel, id)
-		order = removeString(order, id)
+		order = slices.DeleteFunc(order, func(v string) bool { return v == id })
 	} else {
 		sel[id] = true
 		order = append(order, id)
@@ -538,22 +575,14 @@ func (a *App) openPreview() {
 	a.previewOpen.Set(true)
 }
 
-func removeString(list []string, s string) []string {
-	out := list[:0]
-	for _, v := range list {
-		if v != s {
-			out = append(out, v)
-		}
-	}
-	return out
-}
-
 func appSupportDir() string {
-	home, err := os.UserHomeDir()
+	base, err := os.UserConfigDir()
 	if err != nil {
-		return filepath.Join(os.TempDir(), "MiniClipboardGo")
+		dir := filepath.Join(os.TempDir(), "MiniPaste")
+		_ = os.MkdirAll(dir, 0o755)
+		return dir
 	}
-	dir := filepath.Join(home, "Library", "Application Support", "MiniClipboardGo")
+	dir := filepath.Join(base, "MiniPaste")
 	_ = os.MkdirAll(dir, 0o755)
 	return dir
 }

@@ -215,11 +215,11 @@ func applyCSS(st *textStyle, css string) {
 		v = strings.ToLower(strings.TrimSpace(v))
 		switch k {
 		case "color", "-webkit-text-fill-color":
-			if parseColor(v) {
+			if _, ok := color(v); ok {
 				st.color = v
 			}
 		case "background-color", "background":
-			if parseColor(v) {
+			if _, ok := color(v); ok {
 				st.bg = v
 			}
 		case "font-weight":
@@ -275,11 +275,6 @@ func attrFor(st textStyle) s.Attr {
 	return s.Of(attrs...)
 }
 
-func parseColor(v string) bool {
-	_, ok := color(v)
-	return ok
-}
-
 var namedColors = map[string]string{
 	"white": "#FFFFFF", "black": "#000000", "red": "#FF0000", "green": "#008000",
 	"blue": "#0000FF", "yellow": "#FFFF00", "orange": "#FFA500", "purple": "#800080",
@@ -297,8 +292,7 @@ func color(v string) (s.Color, bool) {
 	if named, ok := namedColors[v]; ok {
 		v = named
 	}
-	if strings.HasPrefix(v, "#") {
-		hex := v[1:]
+	if hex, ok := strings.CutPrefix(v, "#"); ok {
 		if len(hex) == 3 || len(hex) == 4 {
 			expanded := make([]byte, 0, len(hex)*2)
 			for i := 0; i < len(hex); i++ {
@@ -322,10 +316,11 @@ func color(v string) (s.Color, bool) {
 		return s.Color{}, false
 	}
 	for _, prefix := range []string{"rgba(", "rgb("} {
-		if !strings.HasPrefix(v, prefix) {
+		inner, ok := strings.CutPrefix(v, prefix)
+		if !ok {
 			continue
 		}
-		inner := strings.TrimSuffix(strings.TrimPrefix(v, prefix), ")")
+		inner, _ = strings.CutSuffix(inner, ")")
 		parts := strings.Split(inner, ",")
 		if len(parts) < 3 || len(parts) > 4 {
 			return s.Color{}, false

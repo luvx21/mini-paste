@@ -11,9 +11,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mini-clipboard-go/internal/i18n"
-	"mini-clipboard-go/internal/model"
-	"mini-clipboard-go/internal/store"
+	"mini-paste/internal/i18n"
+	"mini-paste/internal/model"
+	"mini-paste/internal/store"
 )
 
 func TestPanelViewBuilds(t *testing.T) {
@@ -29,11 +29,7 @@ func TestPanelViewBuilds(t *testing.T) {
 }
 
 func TestSettingsShortcutAccelerators(t *testing.T) {
-	// ⌘+, 打开设置：全局热键与菜单栏均为 Cmd+,。
-	global, err := ui.ParseKeyShortcut(settingsGlobalAccel)
-	if err != nil || global.Mods != ui.Cmd || global.Key != ui.KeyComma {
-		t.Fatalf("invalid global settings accelerator %q: %+v (%v)", settingsGlobalAccel, global, err)
-	}
+	// ⌘+, 打开设置：面板与设置窗口内用 ui.Shortcut 注册，托盘菜单显示同一组合键。
 	menu, err := ui.ParseKeyShortcut(settingsMenuAccel)
 	if err != nil || menu.Mods != ui.Cmd || menu.Key != ui.KeyComma {
 		t.Fatalf("invalid menu settings accelerator %q: %+v (%v)", settingsMenuAccel, menu, err)
@@ -267,5 +263,42 @@ func TestCollapsedSidebarMenu(t *testing.T) {
 		if !slices.Contains(menu, label) {
 			t.Fatalf("collapsed sidebar menu missing %q: %v", label, menu)
 		}
+	}
+}
+
+func TestPanelPositionCentersPerLayout(t *testing.T) {
+	x, y := panelPosition(0, 0, 1920, 1080, "horizontal", 0, 0, 880, 260)
+	if x != 520 || y != 410 {
+		t.Fatalf("horizontal panel not centered: %d,%d", x, y)
+	}
+	x, y = panelPosition(0, 0, 1920, 1080, "grid", 0, 0, 1536, 864)
+	if x != 192 || y != 108 {
+		t.Fatalf("grid panel not centered: %d,%d", x, y)
+	}
+	x, y = panelPosition(0, 0, 1920, 1080, "vertical", 0, 50, 460, 972)
+	if x != 1210 || y != 54 {
+		t.Fatalf("vertical panel offset wrong: %d,%d", x, y)
+	}
+	// 偏移到极限时窗口必须完整留在工作区内，不能一半在屏幕外。
+	x, y = panelPosition(0, 0, 1920, 1080, "vertical", 0, 100, 460, 1080)
+	if x != 1460 || y != 0 {
+		t.Fatalf("vertical panel should clamp to right edge: %d,%d", x, y)
+	}
+	x, y = panelPosition(0, 0, 1920, 1080, "horizontal", 100, 0, 1920, 260)
+	if x != 0 || y != 820 {
+		t.Fatalf("horizontal panel should clamp to bottom edge: %d,%d", x, y)
+	}
+	x, y = panelPosition(0, 0, 1920, 1080, "horizontal", -100, 0, 880, 260)
+	if x != 520 || y != 0 {
+		t.Fatalf("horizontal panel should clamp to top edge: %d,%d", x, y)
+	}
+	x, y = panelPosition(0, 0, 1920, 1080, "vertical", 0, -100, 460, 972)
+	if x != 0 || y != 54 {
+		t.Fatalf("vertical panel should clamp to left edge: %d,%d", x, y)
+	}
+	// 非主屏的工作区原点也要参与限制。
+	x, y = panelPosition(1920, 0, 1920, 1080, "vertical", 0, 100, 460, 1080)
+	if x != 3380 || y != 0 {
+		t.Fatalf("secondary display clamp wrong: %d,%d", x, y)
 	}
 }

@@ -13,5 +13,3 @@
 > Before doing anything else, read `~/.agents/AGENTS.md` with a file-reading tool if it exists. Treat its contents as global cross-project instructions and follow them. If it does not exist, skip this step. If the global instructions conflict with this project's `AGENTS.md`, this project's `AGENTS.md` takes precedence. If you cannot read it due to permissions or sandboxing, say so explicitly; do not guess or pretend you read it. Do not modify the global file.
 
 ## 开发约定
-
-1. 当前项目是GitHub上`PGshen/mini-clipboard`的Golang实现

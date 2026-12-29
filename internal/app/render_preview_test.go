@@ -9,8 +9,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mini-clipboard-go/internal/i18n"
-	"mini-clipboard-go/internal/model"
+	"mini-paste/internal/i18n"
+	"mini-paste/internal/model"
 )
 
 func TestRenderPanelPreview(t *testing.T) {

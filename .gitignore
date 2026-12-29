@@ -3,7 +3,7 @@
 ._*
 
 # 构建产物
-/mini-clipboard-go
+/mini-paste
 /build/
 /dist/
 *.app
