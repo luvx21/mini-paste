@@ -44,7 +44,7 @@ func defaultSettings() AppSettings {
 		PanelVerticalHeightPercent:  90,
 		PanelGridWidthPercent:       80,
 		PanelGridHeightPercent:      80,
-		ShowPanelShortcut:           "shift+cmd+p",
+		ShowPanelShortcut:           "shift+cmd+v",
 		SidebarWidth:                180,
 	}
 }

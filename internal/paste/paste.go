@@ -260,6 +260,10 @@ func (p *PasteService) writeToPasteboard(item model.ClipItem, plain bool) {
 func PlainTextOf(item model.ClipItem) string {
 	switch item.Type {
 	case model.TypeText:
+		// 富文本条目保存的是 HTML 源文件，展示与纯文本复制应使用剪贴板原文。
+		if item.Metadata["rich"] == "html" && item.Text != "" {
+			return strings.TrimRight(item.Text, "\r\n")
+		}
 		if item.ContentRef != "" {
 			if data, err := os.ReadFile(item.ContentRef); err == nil {
 				return strings.TrimRight(string(data), "\r\n")

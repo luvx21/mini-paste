@@ -69,7 +69,7 @@ func (a *App) panelView() {
 			a.searchOpen.Set(false)
 			a.refresh()
 		} else {
-			a.hidePanel()
+			a.forceHidePanel()
 		}
 	})
 	ui.Shortcut(ui.Cmd, ui.KeyF, func() { a.searchOpen.Set(true) })
@@ -158,6 +158,7 @@ func (a *App) collapsedSidebar(vibrant ui.Reader[bool]) {
 			a.cfg.SidebarCollapsed = false
 			a.saveSettings()
 		}).Children(func() { ui.Icon(icons.IconChevronR).Style(s.FontSize(13)) })
+		a.pinButton()
 		ui.Box().Style(toolBtn).Tooltip(i18n.L("panel.newBoard")).OnClick(func() {
 			a.newBoardName.Set("")
 			a.newBoardOpen.Set(true)
@@ -196,6 +197,25 @@ func (a *App) collapsedSidebar(vibrant ui.Reader[bool]) {
 	})
 }
 
+func (a *App) pinButton() {
+	pinned := func() bool { return a.pinned.Get() }
+	ui.Box().Style(s.Of(toolBtn,
+		s.When(pinned, s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Accent)))).
+		Tooltip(func() string {
+			if a.pinned.Peek() {
+				return i18n.L("panel.unpin")
+			}
+			return i18n.L("panel.pin")
+		}).OnClick(a.togglePin).Children(func() {
+		ui.Icon(func() *ui.SVG {
+			if a.pinned.Get() {
+				return icons.IconPin
+			}
+			return icons.IconPinOff
+		}).Style(s.FontSize(13))
+	})
+}
+
 func (a *App) sidebarToolbar() {
 	ui.Row().Style(s.Gap(4), s.Height(28), s.Align(s.Center)).Children(func() {
 		ui.Box().Style(toolBtn).Tooltip(i18n.L("menu.panel")).OnClick(func() {
@@ -203,6 +223,7 @@ func (a *App) sidebarToolbar() {
 			a.cfg.SidebarCollapsed = true
 			a.saveSettings()
 		}).Children(func() { ui.Icon(icons.IconChevronL).Style(s.FontSize(13)) })
+		a.pinButton()
 		if a.query.Peek() != "" {
 			ui.Box().Style(toolBtn).Tooltip(i18n.L("panel.clear")).OnClick(func() {
 				a.query.Set("")
@@ -256,7 +277,7 @@ func (a *App) cycleLayout() {
 func (a *App) boardRow(b model.Pinboard) {
 	active := func() bool { return a.selectedBoardID.Get() == b.ID }
 	grad := theme.HeaderGradient(theme.Palettes[0])
-	ui.Row().Style(
+	row := ui.Row().Style(
 		s.Of(sideRow, s.When(active, s.Of(sideRowOn, ui.GradientFill(grad)))),
 	).Children(func() {
 		ui.Box().Style(s.Width(10), s.Height(10), s.Radius(5), s.Background(s.Hex(theme.BoardColorHex(b.Color))),
@@ -265,28 +286,25 @@ func (a *App) boardRow(b model.Pinboard) {
 			ui.Icon(icons.IconStar).Style(s.FontSize(11), s.TextColor(s.Hex("#FBBF24")))
 		}
 		ui.Text(b.Name).Style(s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.Grow(1), s.NoWrap(true)))
-		ui.Show(func() bool { return b.ID != a.store.DefaultBoardID && active() }, func() {
-			ui.Box().Style(s.Width(20), s.Height(20), s.Radius(5), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer)).
-				Tooltip(i18n.L("panel.editName")).Menu(func(m *ui.Menu) {
-				m.Item(i18n.L("panel.editName")).OnClick(func() {
-					a.editBoard.Set(b)
-					a.editBoardName.Set(b.Name)
-					a.renameBoardOpen.Set(true)
-				})
-				m.Item(i18n.L("panel.changeColor")).OnClick(func() {
-					a.editBoard.Set(b)
-					a.colorBoardOpen.Set(true)
-				})
-				m.Item(i18n.L("panel.deleteBoard")).Danger().OnClick(func() {
-					a.store.DeletePinboard(b.ID)
-					a.selectedBoardID.Set(a.store.DefaultBoardID)
-					a.refresh()
-				})
-			}).Children(func() {
-				ui.Icon(icons.IconChevronR).Style(s.FontSize(11), s.TextColor(s.Hex("#FFFFFF")))
+	}).OnClick(func() { a.selectBoard(b.ID) })
+	if b.ID != a.store.DefaultBoardID {
+		row.ContextMenu(func(m *ui.Menu) {
+			m.Item(i18n.L("panel.editName")).OnClick(func() {
+				a.editBoard.Set(b)
+				a.editBoardName.Set(b.Name)
+				a.renameBoardOpen.Set(true)
+			})
+			m.Item(i18n.L("panel.changeColor")).OnClick(func() {
+				a.editBoard.Set(b)
+				a.colorBoardOpen.Set(true)
+			})
+			m.Item(i18n.L("panel.deleteBoard")).Danger().OnClick(func() {
+				a.store.DeletePinboard(b.ID)
+				a.selectedBoardID.Set(a.store.DefaultBoardID)
+				a.refresh()
 			})
 		})
-	}).OnClick(func() { a.selectBoard(b.ID) })
+	}
 }
 
 func (a *App) selectBoard(id string) {
@@ -295,22 +313,22 @@ func (a *App) selectBoard(id string) {
 	a.refresh()
 }
 
+func selectionAction(icon *ui.SVG, color s.Color, label string, onClick func()) {
+	ui.Box().Style(s.Of(sideRow, s.Width(s.Fill), s.NoShrink(true), s.Gap(8), s.Height(30))).
+		OnClick(onClick).Children(func() {
+		ui.Icon(icon).Style(s.FontSize(13), s.Width(16), s.TextColor(color))
+		ui.Text(label).Style(s.FontSize(12), s.NoWrap(true), s.Grow(1))
+	})
+}
+
 func (a *App) selectionActions() {
-	ui.Column().Style(s.Gap(2), s.Padding(6), s.Radius(10), s.Background(theme.ThemeCard()), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
-		ui.Textf(i18n.L("panel.selection.count"), len(a.selectedIDs.Get())).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		ui.Box().Style(sideRow).OnClick(func() { a.pasteSelected(true) }).Children(func() {
-			ui.Icon(icons.IconText).Style(s.FontSize(13), s.TextColor(s.Hex("#30B0C0")))
-			ui.Text(i18n.L("panel.selection.plain")).Style(s.FontSize(12))
-		})
-		ui.Box().Style(sideRow).OnClick(func() { a.pasteSelected(false) }).Children(func() {
-			ui.Icon(icons.IconClipboard).Style(s.FontSize(13), s.TextColor(s.Hex("#007AFF")))
-			ui.Text(i18n.L("panel.selection.rich")).Style(s.FontSize(12))
-		})
-		ui.Box().Style(sideRow).OnClick(a.directPasteSelected).Children(func() {
-			ui.Icon(icons.IconKeyboard).Style(s.FontSize(13), s.TextColor(s.Hex("#FF9500")))
-			ui.Text(i18n.L("panel.selection.direct")).Style(s.FontSize(12))
-		})
-		ui.Box().Style(sideRow).Menu(func(m *ui.Menu) {
+	ui.Column().Style(s.Gap(6), s.Padding(8), s.Width(s.Fill), s.Radius(10), s.Background(theme.ThemeCard()), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
+		ui.Textf(i18n.L("panel.selection.count"), len(a.selectedIDs.Get())).
+			Style(s.FontSize(12), s.Padding(2, 4, 4, 4), s.TextColor(s.Palette.TextMuted))
+		selectionAction(icons.IconText, s.Hex("#30B0C0"), i18n.L("panel.selection.plain"), func() { a.pasteSelected(true) })
+		selectionAction(icons.IconClipboard, s.Hex("#007AFF"), i18n.L("panel.selection.rich"), func() { a.pasteSelected(false) })
+		selectionAction(icons.IconKeyboard, s.Hex("#FF9500"), i18n.L("panel.selection.direct"), a.directPasteSelected)
+		ui.Box().Style(s.Of(sideRow, s.Width(s.Fill), s.NoShrink(true), s.Gap(8), s.Height(30))).Menu(func(m *ui.Menu) {
 			for _, b := range a.store.ListPinboards() {
 				if b.ID == a.store.DefaultBoardID {
 					continue
@@ -319,17 +337,11 @@ func (a *App) selectionActions() {
 				m.Item(b.Name).OnClick(func() { a.addSelectedToBoard(board.ID) })
 			}
 		}).Children(func() {
-			ui.Icon(icons.IconFolderAdd).Style(s.FontSize(13), s.TextColor(s.Hex("#5856D6")))
-			ui.Text(i18n.L("panel.selection.board")).Style(s.FontSize(12))
+			ui.Icon(icons.IconFolderAdd).Style(s.FontSize(13), s.Width(16), s.TextColor(s.Hex("#5856D6")))
+			ui.Text(i18n.L("panel.selection.board")).Style(s.FontSize(12), s.NoWrap(true), s.Grow(1))
 		})
-		ui.Box().Style(sideRow).OnClick(a.confirmDeleteSelected).Children(func() {
-			ui.Icon(icons.IconTrash).Style(s.FontSize(13), s.TextColor(s.Palette.Danger))
-			ui.Text(i18n.L("panel.selection.delete")).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
-		})
-		ui.Box().Style(sideRow).OnClick(a.clearSelection).Children(func() {
-			ui.Icon(icons.IconClose).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-			ui.Text(i18n.L("panel.selection.clear")).Style(s.FontSize(12))
-		})
+		selectionAction(icons.IconTrash, s.Palette.Danger, i18n.L("panel.selection.delete"), a.confirmDeleteSelected)
+		selectionAction(icons.IconClose, s.Palette.TextMuted, i18n.L("panel.selection.clear"), a.clearSelection)
 	})
 }
 

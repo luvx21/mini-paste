@@ -11,7 +11,7 @@ func TestShortcutsRoundTrip(t *testing.T) {
 	if ks.Accelerator() == "" {
 		t.Fatal("empty accelerator")
 	}
-	for _, s := range []string{"cmd+1", "shift+cmd+c", "shift+return", "shift+cmd+9"} {
+	for _, s := range []string{"cmd+1", "shift+cmd+c", "shift+cmd+v", "shift+return", "shift+cmd+9"} {
 		got := ShortcutToStored(ParseStoredShortcut(s))
 		if got != s {
 			t.Errorf("shortcut %q -> %q", s, got)

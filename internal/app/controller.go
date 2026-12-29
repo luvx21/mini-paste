@@ -56,6 +56,7 @@ type App struct {
 	colorBoardOpen    *ui.Signal[bool]
 	deleteConfirmOpen *ui.Signal[bool]
 	searchField       ui.Element
+	pinned            *ui.Signal[bool]
 	runtime           bool
 }
 
@@ -96,6 +97,7 @@ func NewApp(dir string) *App {
 		renameCardName:    ui.NewSignal(""),
 		colorBoardOpen:    ui.NewSignal(false),
 		deleteConfirmOpen: ui.NewSignal(false),
+		pinned:            ui.NewSignal(false),
 	}
 	monitor.OnCaptured = func(item model.ClipItem) {
 		store.Save(item)
@@ -189,14 +191,25 @@ func (a *App) showPanel() {
 }
 
 func (a *App) hidePanel() {
+	if a.pinned.Peek() {
+		return
+	}
+	a.forceHidePanel()
+}
+
+func (a *App) forceHidePanel() {
 	if a.panel != nil && a.panel.IsVisible() {
 		a.panel.Hide()
 	}
 }
 
+func (a *App) togglePin() {
+	a.pinned.Set(!a.pinned.Peek())
+}
+
 func (a *App) togglePanel() {
 	if a.panel != nil && a.panel.IsVisible() {
-		a.hidePanel()
+		a.forceHidePanel()
 		return
 	}
 	a.showPanel()

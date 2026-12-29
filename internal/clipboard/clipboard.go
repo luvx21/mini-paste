@@ -3,6 +3,7 @@ package clipboard
 
 import (
 	"fmt"
+	"html"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -97,11 +98,6 @@ func parseClipboard(appName, bundleID string) *model.ClipItem {
 		}
 	}
 
-	if files, err := mygo.Clipboard.ReadFiles(); err == nil && len(files) > 0 {
-		path := files[0]
-		return newItem(model.TypeFile, path, filepath.Base(path))
-	}
-
 	formats := mygo.Clipboard.Formats()
 	has := func(f transfer.Format) bool {
 		return slices.Contains(formats, f)
@@ -109,6 +105,13 @@ func parseClipboard(appName, bundleID string) *model.ClipItem {
 
 	plain := mygo.Clipboard.ReadText()
 	trimmed := strings.TrimSpace(plain)
+	// 高亮代码通常同时带有 HTML 与纯文本，优先按富文本收录，避免被识别成 HTML 文件。
+	if !(has(transfer.HTML) && trimmed != "") {
+		if files, err := mygo.Clipboard.ReadFiles(); err == nil && len(files) > 0 {
+			path := files[0]
+			return newItem(model.TypeFile, path, filepath.Base(path))
+		}
+	}
 	if hex := detectHexColor(trimmed); hex != "" {
 		meta["colorHex"] = hex
 		return newItem(model.TypeColor, "", "")
@@ -120,7 +123,7 @@ func parseClipboard(appName, bundleID string) *model.ClipItem {
 			meta["rich"] = "html"
 			text := plain
 			if text == "" {
-				text = strings.TrimSpace(htmlTagRe.ReplaceAllString(string(data), " "))
+				text = html.UnescapeString(strings.TrimSpace(htmlTagRe.ReplaceAllString(string(data), " ")))
 			}
 			meta["plainSource"] = "pb"
 			return newItem(model.TypeText, ref, text)

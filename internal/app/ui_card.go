@@ -68,7 +68,7 @@ func iconAction(icon *ui.SVG, color s.Color, tooltip string, onClick func()) {
 }
 
 func (a *App) cardView(item model.ClipItem, width, height float32) {
-	selected := func() bool { return a.selectedID.Get() == item.ID }
+	selected := func() bool { return a.selectedID.Get() == item.ID && !a.selectionMode.Get() }
 	multi := func() bool { return a.selectedIDs.Get()[item.ID] }
 	palette := theme.PaletteFor(item)
 	if boardID := a.selectedBoardID.Peek(); boardID != "" && boardID != a.store.DefaultBoardID {
@@ -82,7 +82,7 @@ func (a *App) cardView(item model.ClipItem, width, height float32) {
 		s.Width(width),
 		s.Height(height),
 		s.NoShrink(true),
-		s.When(selected, s.Of(
+		s.When(func() bool { return selected() || multi() }, s.Of(
 			s.BorderWidth(2),
 			s.BorderColor(palette.Main),
 			s.Shadow(s.BoxShadow{Y: 0, Blur: 10, Color: palette.Main.Alpha(0.35)}),
@@ -100,16 +100,38 @@ func (a *App) cardView(item model.ClipItem, width, height float32) {
 			}
 			a.selectItem(item.ID, ev.Mods)
 		}).Children(func() {
-		// 顶部渐变条：单击重命名，与原版一致
+		// 顶部渐变条：单选时单击重命名，多选时可整条点击选中
 		ui.Box().Style(s.Height(36), s.NoShrink(true), ui.GradientFill(grad), s.Cursor(s.CursorPointer)).
-			OnClick(func() { a.openCardRename(item) }).
-			Tooltip(i18n.L("panel.rename")).Children(func() {
+			OnClick(func() {
+				if a.selectionMode.Get() {
+					a.selectItem(item.ID, 0)
+					return
+				}
+				a.openCardRename(item)
+			}).
+			Tooltip(func() string {
+				if a.selectionMode.Get() {
+					return ""
+				}
+				return i18n.L("panel.rename")
+			}).Children(func() {
 			ui.Row().Style(s.Padding(0, 10), s.Height(36), s.Align(s.Center), s.Gap(6)).Children(func() {
 				ui.Text(item.Name).Style(s.Of(cardHeaderText, s.Grow(1)))
 			})
 		})
-		// 内容区
-		ui.Column().Style(s.Grow(1), s.Padding(10, 12, 8, 12), s.Gap(6), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
+		// 内容区：多选模式下整块可点击选中
+		ui.Column().Style(s.Grow(1), s.Padding(10, 12, 8, 12), s.Gap(6), s.MinHeight(0), s.Overflow(s.Clip),
+			s.When(func() bool { return a.selectionMode.Get() }, s.Cursor(s.CursorPointer))).
+			OnPointer(func(ev ui.PointerEvent) {
+				if ev.Kind != ui.PointerPress || ev.Button != 0 {
+					return
+				}
+				if ev.Clicks >= 2 && !a.selectionMode.Get() {
+					a.defaultAction(item)
+					return
+				}
+				a.selectItem(item.ID, ev.Mods)
+			}).Children(func() {
 			a.cardPreview(item)
 			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 				ui.Textf("%d %s", len([]rune(paste.PlainTextOf(item))), i18n.L("timeline.count.chars")).
@@ -267,7 +289,11 @@ func (a *App) cardPreview(item model.ClipItem) {
 	if item.Type == model.TypeLink {
 		txtStyle = s.Of(txtStyle, s.TextColor(s.Hex("#007AFF")))
 	}
-	ui.Text(text).Style(txtStyle).Selectable()
+	ui.Show(func() bool { return !a.selectionMode.Get() }, func() {
+		ui.Text(text).Style(txtStyle).Selectable()
+	}, func() {
+		ui.Text(text).Style(txtStyle)
+	})
 }
 
 func colorTextOn(hex string) s.Color {
