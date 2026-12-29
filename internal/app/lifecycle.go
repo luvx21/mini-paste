@@ -72,15 +72,15 @@ func Run(trayIcon []byte) error {
 
 func buildTrayMenu(a *App) *mygo.Menu {
 	return mygo.NewMenu([]*mygo.MenuItem{
-		{Label: i18n.L("menu.panel"), Accelerator: shortcuts.AcceleratorFor(a.cfg.ShowPanelShortcut), Click: func(*mygo.MenuItem, *mygo.Window) {
+		{Label: i18n.L("menu.panel"), Icon: icons.PanelMenuIcon(), Accelerator: shortcuts.AcceleratorFor(a.cfg.ShowPanelShortcut), Click: func(*mygo.MenuItem, *mygo.Window) {
 			a.togglePanel()
 		}},
-		{Label: i18n.L("menu.settings"), Accelerator: settingsMenuAccel, Click: func(*mygo.MenuItem, *mygo.Window) {
+		{Label: i18n.L("menu.settings"), Icon: icons.SettingsMenuIcon(), Accelerator: settingsMenuAccel, Click: func(*mygo.MenuItem, *mygo.Window) {
 			a.openSettings()
 		}},
 		mygo.Separator(),
 		// 退出项沿用系统角色行为，但显示中文标签，避免菜单中英文混杂、宽度被英文撑大。
-		{Role: mygo.RoleQuit, Label: i18n.L("menu.quit"), Accelerator: quitMenuAccel},
+		{Role: mygo.RoleQuit, Label: i18n.L("menu.quit"), Icon: icons.QuitMenuIcon(), Accelerator: quitMenuAccel},
 	})
 }
 
@@ -131,6 +131,7 @@ func (a *App) updateGlobalShortcut() {
 }
 
 func (a *App) openSettings() {
+	a.refreshAccessibility()
 	if a.settingsWin != nil {
 		a.settingsWin.Show()
 		a.settingsWin.Focus()

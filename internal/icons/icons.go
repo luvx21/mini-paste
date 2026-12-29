@@ -43,6 +43,8 @@ var (
 	IconFile      = mustSVG(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M5 2h9l5 5v15H5zm9 2v5h5z"/></svg>`)
 	IconLink      = mustSVG(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M9.5 14.5a4 4 0 0 1 0-5.66l3.54-3.54a4 4 0 0 1 5.66 5.66l-1.42 1.41-1.41-1.41 1.41-1.42a2 2 0 0 0-2.83-2.83L8.32 9.85a2 2 0 0 0 0 2.83zm5-5a4 4 0 0 1 0 5.66l-3.54 3.54a4 4 0 0 1-5.66-5.66l1.42-1.41 1.41 1.41-1.41 1.42a2 2 0 0 0 2.83 2.83l3.54-3.54a2 2 0 0 0 0-2.83z"/></svg>`)
 	IconPalette   = mustSVG(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 0 0 0 20h1.5a2 2 0 0 0 1.6-3.2 1.6 1.6 0 0 1 1.3-2.6H18a4 4 0 0 0 4-4A10 10 0 0 0 12 2zm-4.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm4 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3.5 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg>`)
+	IconSettings  = mustSVG(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33 1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82 1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`)
+	IconPower     = mustSVG(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.4 6.4a8 8 0 1 0 11.2 0"/></svg>`)
 )
 
 var (
@@ -56,13 +58,20 @@ var (
 	}{apps: map[string]*ui.Bitmap{}, types: map[string]*ui.Bitmap{}, colors: map[string][3]float64{}}
 )
 
-var StarMenuIcon = sync.OnceValue(func() *mygo.MenuIcon {
-	icon, err := mygo.NewMenuIconSVG(IconStar, true)
+func newMenuIcon(svg *ui.SVG) *mygo.MenuIcon {
+	icon, err := mygo.NewMenuIconSVG(svg, true)
 	if err != nil {
 		return nil
 	}
 	return icon
-})
+}
+
+var (
+	StarMenuIcon     = sync.OnceValue(func() *mygo.MenuIcon { return newMenuIcon(IconStar) })
+	PanelMenuIcon    = sync.OnceValue(func() *mygo.MenuIcon { return newMenuIcon(IconClipboard) })
+	SettingsMenuIcon = sync.OnceValue(func() *mygo.MenuIcon { return newMenuIcon(IconSettings) })
+	QuitMenuIcon     = sync.OnceValue(func() *mygo.MenuIcon { return newMenuIcon(IconPower) })
+)
 
 func loadAppPaths() {
 	appPathsOnce.Do(func() {

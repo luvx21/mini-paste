@@ -47,7 +47,7 @@ func (p *PasteService) AdviseAccessibility() {
 	}
 	log.Println("direct paste: accessibility check negative, attempting Cmd+V anyway")
 	accessibilityGuideOnce.Do(func() {
-		p.requestAccessibility()
+		p.RequestAccessibility()
 		if p.OnToast != nil {
 			p.OnToast(i18n.L("toast.accessibility"))
 		}
@@ -62,8 +62,8 @@ func (p *PasteService) checkAccessibility() bool {
 	return permissionflow.Allowed(permissionflow.Accessibility)
 }
 
-// requestAccessibility 先触发系统授权提示，再引导打开系统设置。
-func (p *PasteService) requestAccessibility() {
+// RequestAccessibility 先触发系统授权提示，再引导打开系统设置。
+func (p *PasteService) RequestAccessibility() {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()

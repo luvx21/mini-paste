@@ -56,6 +56,43 @@ func TestTrayMenuLocalizedQuit(t *testing.T) {
 	if quit.Role != mygo.RoleQuit || quit.Accelerator != "Cmd+Q" {
 		t.Fatalf("quit item should keep role and ⌘Q: %+v", quit)
 	}
+	for _, it := range items {
+		if it.Type == mygo.MenuItemSeparator {
+			continue
+		}
+		if it.Icon == nil {
+			t.Fatalf("tray menu item %q has no icon", it.Label)
+		}
+	}
+	if items[0].Icon == items[1].Icon || items[1].Icon == items[2].Icon {
+		t.Fatalf("tray menu items should use distinct icons")
+	}
+}
+
+func TestSettingsAccessibilityStatus(t *testing.T) {
+	a := NewApp(t.TempDir())
+	a.accessibility.Set(true)
+	tt := ui.NewTester(a.settingsView, 760, 540)
+	for _, label := range []string{
+		i18n.L("settings.accessibility"), i18n.L("settings.permission.granted"),
+	} {
+		if !tt.HasText(label) {
+			t.Fatalf("settings label %q missing: %q", label, tt.Texts())
+		}
+	}
+	if tt.HasText(i18n.L("settings.permission.enable")) {
+		t.Fatalf("enabled accessibility should not show action button: %q", tt.Texts())
+	}
+
+	a.accessibility.Set(false)
+	tt.Frame()
+	for _, label := range []string{
+		i18n.L("settings.permission.denied"), i18n.L("settings.permission.enable"),
+	} {
+		if !tt.HasText(label) {
+			t.Fatalf("settings label %q missing after revoking: %q", label, tt.Texts())
+		}
+	}
 }
 
 func TestSettingsViewBuilds(t *testing.T) {
@@ -148,6 +185,81 @@ func TestSelectionModeWholeCardClick(t *testing.T) {
 	}
 	if !a.selectedIDs.Peek()["b"] {
 		t.Fatalf("card header click did not select item: %v", a.selectedIDs.Peek())
+	}
+}
+
+func TestCardActionBarWithoutDirectPaste(t *testing.T) {
+	a := NewApp(t.TempDir())
+	a.items.Set([]model.ClipItem{
+		{ID: "a", Type: model.TypeText, Text: "hello", Name: "text", CopiedAt: time.Now()},
+	})
+	a.selectedID.Set("a")
+	tt := ui.NewTester(a.panelView, 900, 326)
+	for _, label := range []string{
+		i18n.L("timeline.help.copy"), i18n.L("timeline.help.pastePlain"),
+		i18n.L("timeline.help.addToBoard"), i18n.L("timeline.help.delete"),
+	} {
+		if _, ok := tt.Find(label); !ok {
+			t.Fatalf("card action %q missing: %q", label, tt.Texts())
+		}
+	}
+	if _, ok := tt.Find(i18n.L("timeline.help.directPaste")); ok {
+		t.Fatalf("direct paste button should be removed from card action bar")
+	}
+}
+
+func TestCardBodyClickMatchesArrowSelection(t *testing.T) {
+	a := NewApp(t.TempDir())
+	a.items.Set([]model.ClipItem{
+		{ID: "a", Type: model.TypeText, Text: "hello", Name: "text", CopiedAt: time.Now()},
+		{ID: "b", Type: model.TypeText, Text: "world", Name: "text2", CopiedAt: time.Now()},
+	})
+	a.selectedID.Set("a")
+	tt := ui.NewTester(a.panelView, 900, 326)
+	a.moveSelection(1)
+	if a.selectedID.Peek() != "b" {
+		t.Fatalf("arrow selection = %q, want b", a.selectedID.Peek())
+	}
+	wantMode, wantIDs := a.selectionMode.Peek(), len(a.selectedIDs.Peek())
+
+	a.selectedID.Set("a")
+	if err := tt.Click("hello"); err != nil {
+		t.Fatalf("click card body: %v", err)
+	}
+	if a.selectedID.Peek() != "a" || a.selectionMode.Peek() != wantMode || len(a.selectedIDs.Peek()) != wantIDs {
+		t.Fatalf("body click state differs from arrow selection: id=%q mode=%v ids=%v",
+			a.selectedID.Peek(), a.selectionMode.Peek(), a.selectedIDs.Peek())
+	}
+}
+
+func TestSelectionActionsRowLayout(t *testing.T) {
+	a := NewApp(t.TempDir())
+	tt := ui.NewTester(a.panelView, 900, 326)
+	a.toggleSelectionMode()
+	tt.Frame()
+
+	labels := []string{
+		i18n.L("panel.selection.plain"), i18n.L("panel.selection.rich"),
+		i18n.L("panel.selection.direct"), i18n.L("panel.selection.board"),
+		i18n.L("panel.selection.delete"), i18n.L("panel.selection.clear"),
+	}
+	var baseX, prevY float32
+	for i, label := range labels {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("selection action %q missing: %q", label, tt.Texts())
+		}
+		if i == 0 {
+			baseX, prevY = r.X, r.Y
+			continue
+		}
+		if r.X != baseX {
+			t.Fatalf("selection action %q not left aligned: x=%.1f, want %.1f", label, r.X, baseX)
+		}
+		if d := r.Y - prevY; d <= 0 || d > 40 {
+			t.Fatalf("selection action %q should be its own row: y gap %.1f", label, d)
+		}
+		prevY = r.Y
 	}
 }
 

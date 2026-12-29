@@ -37,7 +37,7 @@ var (
 )
 
 func iconAction(icon *ui.SVG, color s.Color, tooltip string, onClick func()) {
-	ui.Box().Style(s.Of(cardAction, s.TextColor(color))).Tooltip(tooltip).
+	ui.Box().Style(s.Of(cardAction, s.TextColor(color))).Label(tooltip).Tooltip(tooltip).
 		OnClick(onClick).Children(func() {
 		ui.Icon(icon).Style(s.FontSize(14))
 	})
@@ -133,11 +133,8 @@ func (a *App) cardView(item model.ClipItem, width, height float32) {
 						a.paste.Paste(item, true)
 						a.hidePanel()
 					})
-					iconAction(icons.IconKeyboard, s.Hex("#FF9500"), i18n.L("timeline.help.directPaste"), func() {
-						a.paste.DirectPaste(item)
-					})
 					ui.Box().Style(s.Of(cardAction, s.TextColor(s.Hex("#5856D6")))).
-						Tooltip(i18n.L("timeline.help.addToBoard")).Menu(func(m *ui.Menu) {
+						Label(i18n.L("timeline.help.addToBoard")).Tooltip(i18n.L("timeline.help.addToBoard")).Menu(func(m *ui.Menu) {
 						for _, b := range a.store.ListPinboards() {
 							if b.ID == a.store.DefaultBoardID {
 								continue

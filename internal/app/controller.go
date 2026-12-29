@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/permissionflow"
 	"github.com/egoist/mygo/ui"
 
 	"mini-paste/internal/clipboard"
@@ -59,6 +60,7 @@ type App struct {
 	deleteConfirmOpen *ui.Signal[bool]
 	searchField       ui.Element
 	pinned            *ui.Signal[bool]
+	accessibility     *ui.Signal[bool]
 	runtime           bool
 }
 
@@ -100,6 +102,7 @@ func NewApp(dir string) *App {
 		colorBoardOpen:    ui.NewSignal(false),
 		deleteConfirmOpen: ui.NewSignal(false),
 		pinned:            ui.NewSignal(false),
+		accessibility:     ui.NewSignal(permissionflow.Allowed(permissionflow.Accessibility)),
 	}
 	monitor.OnCaptured = func(item model.ClipItem) {
 		store.Save(item)
@@ -367,7 +370,6 @@ func (a *App) selectItem(id string, mods ui.Modifiers) {
 		a.extendMultiSelect(id)
 		return
 	}
-	a.clearSelection()
 	a.selectedID.Set(id)
 }
 

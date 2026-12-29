@@ -304,7 +304,7 @@ func (a *App) selectBoard(id string) {
 }
 
 func selectionAction(icon *ui.SVG, color s.Color, label string, onClick func()) {
-	ui.Box().Style(s.Of(sideRow, s.Width(s.Fill), s.NoShrink(true), s.Gap(8), s.Height(30))).
+	ui.Row().Style(s.Of(sideRow, s.Width(s.Fill), s.NoShrink(true), s.Gap(8), s.Height(30))).
 		OnClick(onClick).Children(func() {
 		ui.Icon(icon).Style(s.FontSize(13), s.Width(16), s.TextColor(color))
 		ui.Text(label).Style(s.FontSize(12), s.NoWrap(true), s.Grow(1))
@@ -318,7 +318,7 @@ func (a *App) selectionActions() {
 		selectionAction(icons.IconText, s.Hex("#30B0C0"), i18n.L("panel.selection.plain"), func() { a.pasteSelected(true) })
 		selectionAction(icons.IconClipboard, s.Hex("#007AFF"), i18n.L("panel.selection.rich"), func() { a.pasteSelected(false) })
 		selectionAction(icons.IconKeyboard, s.Hex("#FF9500"), i18n.L("panel.selection.direct"), a.directPasteSelected)
-		ui.Box().Style(s.Of(sideRow, s.Width(s.Fill), s.NoShrink(true), s.Gap(8), s.Height(30))).Menu(func(m *ui.Menu) {
+		ui.Row().Style(s.Of(sideRow, s.Width(s.Fill), s.NoShrink(true), s.Gap(8), s.Height(30))).Menu(func(m *ui.Menu) {
 			for _, b := range a.store.ListPinboards() {
 				if b.ID == a.store.DefaultBoardID {
 					continue

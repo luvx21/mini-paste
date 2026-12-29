@@ -1,9 +1,14 @@
-// 设置页：左侧三个导航入口，右侧展示对应设置区域，修改后立即保存并生效。
+// 设置页：左侧四个导航入口，右侧展示对应设置区域，修改后立即保存并生效。
 package app
 
 import (
+	"context"
+	"log"
 	"slices"
+	"time"
 
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/permissionflow"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -30,6 +35,11 @@ var (
 		s.TextColor(s.Palette.TextMuted), s.Background(theme.ThemeCard()), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		s.Radius(4), s.Padding(2, 5), s.NoWrap(true))
 	settingsControlRow = s.Of(s.Width(settingsControlWidth), s.Align(s.Center), s.Justify(s.End), s.Gap(6))
+	permissionBadge    = s.Of(s.FontSize(11), s.FontWeight(s.Medium), s.Radius(6), s.Padding(3, 8), s.NoWrap(true))
+	permissionGranted  = s.Of(permissionBadge,
+		s.TextColor(s.Hex("#34C759")), s.Background(s.Hex("#34C759").Alpha(0.14)))
+	permissionDenied = s.Of(permissionBadge,
+		s.TextColor(s.Hex("#FF9500")), s.Background(s.Hex("#FF9500").Alpha(0.14)))
 )
 
 func (a *App) settingsView() {
@@ -203,6 +213,18 @@ func (a *App) settingsView() {
 								settingsSegmented(layout, i18n.L("settings.historyLayout"),
 									i18n.L("layout.horizontal"), i18n.L("layout.grid"), i18n.L("layout.vertical"))
 							})
+							ui.Box().Style(settingsSep)
+							ui.Row().Style(settingsRow).Children(func() {
+								ui.Text(i18n.L("settings.accessibility")).Style(settingsLabel)
+								ui.Row().Style(settingsControlRow).Children(func() {
+									ui.Show(a.accessibility, func() {
+										ui.Text(i18n.L("settings.permission.granted")).Style(permissionGranted)
+									}, func() {
+										ui.Text(i18n.L("settings.permission.denied")).Style(permissionDenied)
+										ui.Button(i18n.L("settings.permission.enable")).Style(overlayBtn).OnClick(a.requestAccessibility)
+									})
+								})
+							})
 						})
 					}
 				})
@@ -331,4 +353,24 @@ func settingsShortcutRow(label string, key any) {
 			ui.Text(k).Style(refKeyBadge)
 		}
 	})
+}
+
+func (a *App) refreshAccessibility() {
+	a.accessibility.Set(permissionflow.Allowed(permissionflow.Accessibility))
+}
+
+func (a *App) requestAccessibility() {
+	a.paste.RequestAccessibility()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		st, err := permissionflow.Wait(ctx, permissionflow.Accessibility)
+		if err != nil {
+			log.Println("accessibility status:", err)
+			return
+		}
+		if st == permissionflow.Granted {
+			mygo.RunOnMain(func() { a.accessibility.Set(true) })
+		}
+	}()
 }
