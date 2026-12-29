@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"mini-paste/internal/i18n"
@@ -33,6 +34,27 @@ func TestSettingsShortcutAccelerators(t *testing.T) {
 	menu, err := ui.ParseKeyShortcut(settingsMenuAccel)
 	if err != nil || menu.Mods != ui.Cmd || menu.Key != ui.KeyComma {
 		t.Fatalf("invalid menu settings accelerator %q: %+v (%v)", settingsMenuAccel, menu, err)
+	}
+}
+
+func TestTrayMenuLocalizedQuit(t *testing.T) {
+	// 托盘菜单文案统一中文，退出项不能回落到系统英文标签，避免菜单过宽。
+	a := NewApp(t.TempDir())
+	items := buildTrayMenu(a).Items()
+	var labels []string
+	for _, it := range items {
+		if it.Type == mygo.MenuItemSeparator {
+			continue
+		}
+		labels = append(labels, it.Label)
+	}
+	want := []string{i18n.L("menu.panel"), i18n.L("menu.settings"), "退出"}
+	if !slices.Equal(labels, want) {
+		t.Fatalf("tray menu labels = %q, want %q", labels, want)
+	}
+	quit := items[len(items)-1]
+	if quit.Role != mygo.RoleQuit || quit.Accelerator != "Cmd+Q" {
+		t.Fatalf("quit item should keep role and ⌘Q: %+v", quit)
 	}
 }
 

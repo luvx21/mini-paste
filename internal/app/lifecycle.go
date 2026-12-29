@@ -13,7 +13,10 @@ import (
 )
 
 // ⌘+, 仅在应用处于使用状态时生效：面板与设置窗口各自注册窗口内快捷键，托盘菜单显示同一组合键。
-const settingsMenuAccel = "Cmd+,"
+const (
+	settingsMenuAccel = "Cmd+,"
+	quitMenuAccel     = "Cmd+Q"
+)
 
 var showPanelAccel, stackAccel string
 
@@ -76,7 +79,8 @@ func buildTrayMenu(a *App) *mygo.Menu {
 			a.openSettings()
 		}},
 		mygo.Separator(),
-		{Role: mygo.RoleQuit},
+		// 退出项沿用系统角色行为，但显示中文标签，避免菜单中英文混杂、宽度被英文撑大。
+		{Role: mygo.RoleQuit, Label: i18n.L("menu.quit"), Accelerator: quitMenuAccel},
 	})
 }
 

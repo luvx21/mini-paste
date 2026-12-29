@@ -27,3 +27,6 @@ coverage.out
 .vscode/
 *.swp
 *.swo
+
+# WorkBuddy 画布本地元数据
+*.miora
