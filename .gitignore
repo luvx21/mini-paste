@@ -1,0 +1,29 @@
+# macOS
+.DS_Store
+._*
+
+# 构建产物
+/mini-clipboard-go
+/build/
+/dist/
+*.app
+*.dmg
+*.pkg
+*.exe
+*.test
+*.out
+*.prof
+
+# MyGo 本地缓存
+/.mygo/
+
+# 测试与覆盖率
+coverage.out
+*.coverprofile
+
+# 编辑器
+.idea/
+.workbuddy*/
+.vscode/
+*.swp
+*.swo
