@@ -289,11 +289,7 @@ func (a *App) cardPreview(item model.ClipItem) {
 	if item.Metadata["rich"] == "html" && item.ContentRef != "" {
 		if spans := richSpans(item.ContentRef); len(spans) > 0 {
 			ui.ScrollView().Style(scroll).Children(func() {
-				ui.Show(func() bool { return !a.selectionMode.Get() }, func() {
-					ui.Spans(spans).Style(txtStyle).Selectable().ContextMenu(a.cardMenu(item))
-				}, func() {
-					ui.Spans(spans).Style(txtStyle).ContextMenu(a.cardMenu(item))
-				})
+				ui.Spans(spans).Style(txtStyle).ContextMenu(a.cardMenu(item))
 			})
 			return
 		}
@@ -306,11 +302,7 @@ func (a *App) cardPreview(item model.ClipItem) {
 		text = item.Name
 	}
 	ui.ScrollView().Style(scroll).Children(func() {
-		ui.Show(func() bool { return !a.selectionMode.Get() }, func() {
-			ui.Text(text).Style(txtStyle).Selectable().ContextMenu(a.cardMenu(item))
-		}, func() {
-			ui.Text(text).Style(txtStyle).ContextMenu(a.cardMenu(item))
-		})
+		ui.Text(text).Style(txtStyle).ContextMenu(a.cardMenu(item))
 	})
 }
 

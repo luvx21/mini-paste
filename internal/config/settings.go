@@ -36,14 +36,14 @@ func defaultSettings() AppSettings {
 		HistoryMaxItems:             100,
 		IgnoredApps:                 []string{},
 		Appearance:                  "system",
-		DefaultAction:               "copy",
+		DefaultAction:               "paste",
 		Language:                    "zh-Hans",
 		Layout:                      "horizontal",
-		PanelPositionVertical:       0,
+		PanelPositionVertical:       100,
 		PanelPositionHorizontal:     0,
 		PanelCornerRadius:           16,
 		PanelHorizontalWidthPercent: 90,
-		PanelVerticalHeightPercent:  90,
+		PanelVerticalHeightPercent:  100,
 		PanelGridWidthPercent:       80,
 		PanelGridHeightPercent:      80,
 		ShowPanelShortcut:           "shift+cmd+c",
@@ -110,7 +110,7 @@ func normalizeSettings(v AppSettings) AppSettings {
 		v.PanelGridHeightPercent = d.PanelGridHeightPercent
 	}
 	if v.PanelPositionVertical < -100 || v.PanelPositionVertical > 100 {
-		v.PanelPositionVertical = 0
+		v.PanelPositionVertical = d.PanelPositionVertical
 	}
 	if v.PanelPositionHorizontal < -100 || v.PanelPositionHorizontal > 100 {
 		v.PanelPositionHorizontal = 0

@@ -16,7 +16,7 @@ build:
 
 ## 使用 MyGo 构建应用，默认 macOS arm64；可指定 PLATFORM=darwin/amd64 或 linux/amd64 等
 app:
-	$(GO) tool mygo build -platform $(PLATFORM)
+	$(GO) tool mygo build -platform $(PLATFORM) -skip-dmg -skip-installer
 
 ## 一次构建全部桌面平台产物（macOS arm64/amd64 分别构建、Linux amd64/arm64、Windows amd64/arm64）
 app-all:

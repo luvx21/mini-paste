@@ -1,4 +1,4 @@
-// 设置测试：验证默认快捷键与旧配置迁移。
+// 设置测试：验证默认设置与快捷键迁移。
 package config
 
 import (
@@ -6,6 +6,27 @@ import (
 	"path/filepath"
 	"testing"
 )
+
+func TestDefaultActionAndPanelPosition(t *testing.T) {
+	dir := t.TempDir()
+	store := NewSettingsStore(dir)
+
+	got := store.Load()
+	if got.DefaultAction != "paste" || got.PanelPositionVertical != 100 || got.PanelVerticalHeightPercent != 100 {
+		t.Fatalf("unexpected defaults: action=%q vertical=%v height=%v",
+			got.DefaultAction, got.PanelPositionVertical, got.PanelVerticalHeightPercent)
+	}
+
+	// 越界的垂直位置应回退到默认值。
+	path := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(path, []byte(`{"panelPositionVertical":200}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got = store.Load()
+	if got.PanelPositionVertical != 100 {
+		t.Fatalf("out-of-range vertical offset should fall back to 100, got %v", got.PanelPositionVertical)
+	}
+}
 
 func TestShortcutDefaultsAndMigration(t *testing.T) {
 	dir := t.TempDir()

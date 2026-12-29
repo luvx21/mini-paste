@@ -266,6 +266,48 @@ func TestCardBodyClickMatchesArrowSelection(t *testing.T) {
 	}
 }
 
+func TestLongCardTextClickSelects(t *testing.T) {
+	longText := strings.Repeat("这是一段很长的剪贴板文本内容，用于让卡片内部出现滚动条。", 80)
+	a := NewApp(t.TempDir())
+	a.items.Set([]model.ClipItem{
+		{ID: "a", Type: model.TypeText, Text: longText, Name: "long", CopiedAt: time.Now()},
+		{ID: "b", Type: model.TypeText, Text: "short", Name: "short", CopiedAt: time.Now()},
+	})
+	a.selectedID.Set("b")
+	tt := ui.NewTester(a.panelView, 900, 326)
+
+	r, ok := tt.Find(longText)
+	if !ok {
+		t.Fatalf("long card text missing: %q", tt.Texts())
+	}
+	// 点文本可见区域，避开滚动条与其他卡片；单击与双击共用内容区的同一事件目标。
+	tt.ClickAt(ui.Point{X: r.X + 30, Y: r.Y + 20})
+	if a.selectedID.Peek() != "a" {
+		t.Fatalf("click on long card text did not select card: id=%q", a.selectedID.Peek())
+	}
+}
+
+func TestLongRichCardTextClickSelects(t *testing.T) {
+	dir := t.TempDir()
+	a := NewApp(dir)
+	path := filepath.Join(dir, "rich.html")
+	html := `<pre><code>` + strings.Repeat(`<span style="color: #d73a49">long rich text </span>`, 120) + `END_MARKER</code></pre>`
+	if err := os.WriteFile(path, []byte(html), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.items.Set([]model.ClipItem{
+		{ID: "a", Type: model.TypeText, Text: "long rich text END_MARKER", Name: "rich",
+			ContentRef: path, Metadata: map[string]string{"rich": "html", "plainSource": "pb"}, CopiedAt: time.Now()},
+		{ID: "b", Type: model.TypeText, Text: "short", Name: "short", CopiedAt: time.Now()},
+	})
+	a.selectedID.Set("b")
+	tt := ui.NewTester(a.panelView, 900, 326)
+	tt.ClickAt(ui.Point{X: 400, Y: 130})
+	if a.selectedID.Peek() != "a" {
+		t.Fatalf("click on long rich card text did not select card: id=%q", a.selectedID.Peek())
+	}
+}
+
 func TestSelectionActionsRowLayout(t *testing.T) {
 	a := NewApp(t.TempDir())
 	tt := ui.NewTester(a.panelView, 900, 326)
