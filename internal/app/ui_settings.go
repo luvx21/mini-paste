@@ -1,4 +1,4 @@
-// 设置页：左侧四个导航入口，右侧展示对应设置区域，修改后立即保存并生效。
+// 设置页：左侧五个导航入口，右侧展示对应设置区域，修改后立即保存并生效。
 package app
 
 import (
@@ -18,7 +18,10 @@ import (
 	"mini-paste/internal/theme"
 )
 
-const settingsControlWidth = 264
+const (
+	settingsControlWidth = 264
+	aboutRepoURL         = "https://github.com/luvx21/mini-paste"
+)
 
 var (
 	settingsSection = s.Of(
@@ -118,6 +121,7 @@ func (a *App) settingsView() {
 				settingsNavItem(section, 1, icons.IconColumns, i18n.L("settings.panelPosition"))
 				settingsNavItem(section, 2, icons.IconKeyboard, i18n.L("shortcuts.title"))
 				settingsNavItem(section, 3, icons.IconList, i18n.L("shortcuts.ref"))
+				settingsNavItem(section, 4, icons.IconInfo, i18n.L("settings.section.about"))
 			})
 		})
 		ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(s.Palette.Border))
@@ -132,13 +136,17 @@ func (a *App) settingsView() {
 					title, hint = i18n.L("shortcuts.title"), i18n.L("settings.section.shortcuts.hint")
 				case 3:
 					title, hint = i18n.L("shortcuts.ref"), i18n.L("settings.section.ref.hint")
+				case 4:
+					title = i18n.L("settings.section.about")
 				default:
 					title, hint = i18n.L("settings.section.general"), i18n.L("settings.section.general.hint")
 				}
 				ui.Column().Style(s.Gap(14), s.Width(s.Fill)).Children(func() {
 					ui.Column().Style(s.Gap(3)).Children(func() {
 						ui.Text(title).Style(s.FontSize(18), s.FontWeight(s.Bold))
-						ui.Text(hint).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+						if hint != "" {
+							ui.Text(hint).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+						}
 					})
 					switch cur {
 					case 1:
@@ -184,6 +192,8 @@ func (a *App) settingsView() {
 						})
 					case 3:
 						a.settingsShortcutRef()
+					case 4:
+						a.settingsAboutView()
 					default:
 						ui.Column().Style(settingsSection).Children(func() {
 							ui.Row().Style(settingsRow).Children(func() {
@@ -242,6 +252,46 @@ func settingsNavItem(sel *ui.Signal[int], idx int, icon *ui.SVG, label string) {
 		ui.Icon(icon).Style(s.Of(s.FontSize(14), s.TextColor(s.Palette.TextMuted),
 			s.When(active, s.TextColor(s.Hex("#FFFFFF")))))
 		ui.Text(label).Style(s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.Grow(1), s.NoWrap(true)))
+	})
+}
+
+// settingsAboutView 展示应用图标、名称、打包版本、简介、项目主页与技术栈。
+func (a *App) settingsAboutView() {
+	version := mygo.App.Version()
+	if version == "" {
+		version = "dev"
+	}
+	ui.Column().Style(settingsSection).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(14), s.Padding(8, 4, 12, 4)).Children(func() {
+			if a.appIcon != nil {
+				ui.Image(a.appIcon).Style(s.Width(64), s.Height(64), s.Radius(16))
+			} else {
+				grad := theme.HeaderGradient(theme.Palettes[0])
+				ui.Box().Style(s.Width(64), s.Height(64), s.Radius(16), ui.GradientFill(grad),
+					s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Icon(icons.IconClipboard).Style(s.FontSize(30), s.TextColor(s.Hex("#FFFFFF")))
+				})
+			}
+			ui.Column().Style(s.Gap(3), s.Grow(1)).Children(func() {
+				ui.Text("Mini Paste").Style(s.FontSize(20), s.FontWeight(s.Bold))
+				ui.Text("v"+version).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			})
+		})
+		ui.Text(i18n.L("settings.about.summary")).Style(s.Padding(0, 4, 12, 4), s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+		ui.Box().Style(settingsSep)
+		ui.Row().Style(settingsRow).Children(func() {
+			ui.Text(i18n.L("settings.about.repo")).Style(settingsLabel)
+			ui.Row().Style(settingsControlRow).Children(func() {
+				ui.Link(i18n.L("settings.about.repoLabel"), aboutRepoURL).Style(s.FontSize(12))
+			})
+		})
+		ui.Box().Style(settingsSep)
+		ui.Row().Style(settingsRow).Children(func() {
+			ui.Text(i18n.L("settings.about.stack")).Style(settingsLabel)
+			ui.Row().Style(settingsControlRow).Children(func() {
+				ui.Text(i18n.L("settings.about.stackValue")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			})
+		})
 	})
 }
 

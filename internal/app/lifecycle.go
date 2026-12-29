@@ -20,13 +20,14 @@ const (
 
 var showPanelAccel, stackAccel string
 
-func Run(trayIcon []byte) error {
+func Run(trayIcon, appIcon []byte) error {
 
 	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
 	mygo.App.OnWindowAllClosed(func() {})
 
 	mygo.App.WhenReady(func() {
 		a := NewApp(appSupportDir())
+		a.setAppIcon(appIcon)
 		a.runtime = true
 		icons.SetRuntimeReady(true)
 		applyThemeSource(a.cfg.Appearance)

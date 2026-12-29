@@ -16,11 +16,14 @@ const defaultMemoryLimit = 96 << 20
 //go:embed resources/tray.png
 var trayIcon []byte
 
+//go:embed resources/icon.png
+var appIcon []byte
+
 func main() {
 	if os.Getenv("GOMEMLIMIT") == "" {
 		debug.SetMemoryLimit(defaultMemoryLimit)
 	}
-	if err := app.Run(trayIcon); err != nil {
+	if err := app.Run(trayIcon, appIcon); err != nil {
 		log.Fatal(err)
 	}
 }

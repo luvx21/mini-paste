@@ -144,6 +144,38 @@ func TestSettingsViewBuilds(t *testing.T) {
 	}
 }
 
+func TestSettingsAboutView(t *testing.T) {
+	orig := mygo.App.Version()
+	mygo.App.SetVersion("0.1.0")
+	t.Cleanup(func() { mygo.App.SetVersion(orig) })
+
+	icon, err := os.ReadFile(filepath.Join("..", "..", "resources", "icon.png"))
+	if err != nil {
+		t.Fatalf("read app icon: %v", err)
+	}
+	a := NewApp(t.TempDir())
+	a.setAppIcon(icon)
+	if a.appIcon == nil {
+		t.Fatal("app icon was not decoded")
+	}
+	tt := ui.NewTester(a.settingsView, 620, 460)
+	if err := tt.Click(i18n.L("settings.section.about")); err != nil {
+		t.Fatalf("click about nav: %v", err)
+	}
+	for _, label := range []string{
+		"Mini Paste", "v0.1.0", i18n.L("settings.about.summary"),
+		i18n.L("settings.about.repo"), i18n.L("settings.about.repoLabel"),
+		i18n.L("settings.about.stack"), i18n.L("settings.about.stackValue"),
+	} {
+		if !tt.HasText(label) {
+			t.Fatalf("about view missing %q: %q", label, tt.Texts())
+		}
+	}
+	if err := tt.Click(i18n.L("settings.about.repoLabel")); err != nil {
+		t.Fatalf("click project link: %v", err)
+	}
+}
+
 func TestRenameCardDialogStyleAndSubmit(t *testing.T) {
 	a := NewApp(t.TempDir())
 	a.store.Save(model.ClipItem{

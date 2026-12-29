@@ -2,6 +2,9 @@
 package app
 
 import (
+	"bytes"
+	"image/png"
+	"log"
 	"maps"
 	"os"
 	"path/filepath"
@@ -61,7 +64,18 @@ type App struct {
 	searchField       ui.Element
 	pinned            *ui.Signal[bool]
 	accessibility     *ui.Signal[bool]
+	appIcon           *ui.Bitmap
 	runtime           bool
+}
+
+// setAppIcon 解码应用图标供「关于」页展示；解码失败时保留 nil，由界面回退到渐变图标。
+func (a *App) setAppIcon(data []byte) {
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		log.Printf("解码应用图标失败: %v", err)
+		return
+	}
+	a.appIcon = ui.NewBitmap(img)
 }
 
 func NewApp(dir string) *App {
