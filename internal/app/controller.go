@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"log"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -62,6 +63,13 @@ type App struct {
 	colorBoardOpen    *ui.Signal[bool]
 	deleteConfirmOpen *ui.Signal[bool]
 	searchField       ui.Element
+	panelScroll       *ui.ScrollState
+	cardElements      map[string]ui.Element
+	preSearchSelected string
+	preSearchScroll   [2]float32
+	scrollToSelected  bool
+	panelExpectedSize [2]int
+	panelSizeSignals  map[string]*ui.Signal[float64]
 	pinned            *ui.Signal[bool]
 	accessibility     *ui.Signal[bool]
 	appIcon           *ui.Bitmap
@@ -115,6 +123,9 @@ func NewApp(dir string) *App {
 		renameCardName:    ui.NewSignal(""),
 		colorBoardOpen:    ui.NewSignal(false),
 		deleteConfirmOpen: ui.NewSignal(false),
+		panelScroll:       ui.NewScrollState(),
+		cardElements:      map[string]ui.Element{},
+		panelSizeSignals:  map[string]*ui.Signal[float64]{},
 		pinned:            ui.NewSignal(false),
 		accessibility:     ui.NewSignal(permissionflow.Allowed(permissionflow.Accessibility)),
 	}
@@ -222,24 +233,74 @@ func (a *App) panelFrame() (x, y, w, h int) {
 	return x, y, w, h
 }
 
+func (a *App) setPanelFrameSize() {
+	x, y, w, h := a.panelFrame()
+	a.panelExpectedSize = [2]int{w, h}
+	a.panel.SetSize(w, h)
+	a.panel.SetPosition(x, y)
+}
+
 func (a *App) applyPanelFrame() {
 	if a.panel == nil {
 		return
 	}
-	x, y, w, h := a.panelFrame()
-	a.panel.SetSize(w, h)
-	a.panel.SetPosition(x, y)
+	a.setPanelFrameSize()
 }
 
 func (a *App) showPanel() {
 	if a.panel == nil {
 		return
 	}
-	x, y, w, h := a.panelFrame()
-	a.panel.SetSize(w, h)
-	a.panel.SetPosition(x, y)
+	a.setPanelFrameSize()
 	a.panel.Show()
 	a.panel.Focus()
+}
+
+// capturePanelSize 在用户拖动面板边缘改尺寸后保存比例，程序自己设置的尺寸不重复写入。
+func (a *App) capturePanelSize() {
+	if a.panel == nil {
+		return
+	}
+	w, h := a.panel.Size()
+	if w <= 0 || h <= 0 || a.panelExpectedSize == [2]int{w, h} {
+		return
+	}
+	a.applyPanelDragSize(w, h)
+}
+
+// applyPanelDragSize 把拖动后的窗口尺寸换算成当前布局的百分比并同步设置输入框。
+func (a *App) applyPanelDragSize(w, h int) {
+	wa := a.targetDisplay().WorkArea
+	if wa.Width <= 0 || wa.Height <= 0 {
+		return
+	}
+	wp, hp := panelSizePercentForDrag(w, h, wa)
+	a.applyPanelSizePercent(wp, hp)
+	a.panelExpectedSize = [2]int{w, h}
+}
+
+func panelSizePercentForDrag(w, h int, wa mygo.Rectangle) (int, int) {
+	wp := min(max(int(math.Round(float64(w)*100/float64(wa.Width))), config.PanelSizeMinPercent), config.PanelSizeMaxPercent)
+	hp := min(max(int(math.Round(float64(h)*100/float64(wa.Height))), config.PanelSizeMinPercent), config.PanelSizeMaxPercent)
+	return wp, hp
+}
+
+func (a *App) applyPanelSizePercent(wp, hp int) {
+	switch a.cfg.Layout {
+	case "horizontal":
+		a.cfg.PanelHorizontalWidthPercent, a.cfg.PanelHorizontalHeightPercent = float64(wp), float64(hp)
+	case "vertical":
+		a.cfg.PanelVerticalWidthPercent, a.cfg.PanelVerticalHeightPercent = float64(wp), float64(hp)
+	default:
+		a.cfg.PanelGridWidthPercent, a.cfg.PanelGridHeightPercent = float64(wp), float64(hp)
+	}
+	a.saveSettings()
+	if sig := a.panelSizeSignals["width"]; sig != nil {
+		sig.Set(float64(wp))
+	}
+	if sig := a.panelSizeSignals["height"]; sig != nil {
+		sig.Set(float64(hp))
+	}
 }
 
 func (a *App) hidePanel() {
@@ -279,26 +340,23 @@ func (a *App) targetDisplay() mygo.Display {
 }
 
 func (a *App) panelSize() (int, int) {
-	d := a.targetDisplay()
-	wa := d.WorkArea
-	switch a.cfg.Layout {
+	return panelSizeForWorkArea(a.targetDisplay().WorkArea, a.cfg.Layout, a.cfg)
+}
+
+func panelSizeForWorkArea(wa mygo.Rectangle, layout string, cfg config.AppSettings) (int, int) {
+	var w, h int
+	switch layout {
 	case "horizontal":
-		w := min(max(int(float64(wa.Width)*a.cfg.PanelHorizontalWidthPercent/100), 880), wa.Width)
-		return w, 260
+		w = int(float64(wa.Width) * cfg.PanelHorizontalWidthPercent / 100)
+		h = int(float64(wa.Height) * cfg.PanelHorizontalHeightPercent / 100)
 	case "vertical":
-		h := max(int(float64(wa.Height)*a.cfg.PanelVerticalHeightPercent/100), 360)
-		return 460, h
+		w = int(float64(wa.Width) * cfg.PanelVerticalWidthPercent / 100)
+		h = int(float64(wa.Height) * cfg.PanelVerticalHeightPercent / 100)
 	default:
-		w := int(float64(wa.Width) * a.cfg.PanelGridWidthPercent / 100)
-		h := int(float64(wa.Height) * a.cfg.PanelGridHeightPercent / 100)
-		if w < 880 {
-			w = 880
-		}
-		if h < 360 {
-			h = 360
-		}
-		return w, h
+		w = int(float64(wa.Width) * cfg.PanelGridWidthPercent / 100)
+		h = int(float64(wa.Height) * cfg.PanelGridHeightPercent / 100)
 	}
+	return min(max(w, 320), wa.Width), min(max(h, 220), wa.Height)
 }
 
 func (a *App) setLayout(v string) {
@@ -314,6 +372,65 @@ func (a *App) selectedItem() (model.ClipItem, bool) {
 		return model.ClipItem{}, false
 	}
 	return a.store.Item(id)
+}
+
+const (
+	cardGap          = 12.0
+	cardBaseSize     = 240.0
+	cardMinSize      = 220.0
+	cardMaxSize      = 280.0
+	verticalCardMaxW = 360.0
+)
+
+type cardLayout struct {
+	cols, rows int
+	cardW      float32
+}
+
+// squareCountAndSize 按面板可用空间推算方形卡片数量与边长，边长限制在 220~280，超出就增减数量。
+func squareCountAndSize(avail float32) (int, float32) {
+	n := max(1, int(math.Round(float64(avail+cardGap)/(cardBaseSize+cardGap))))
+	size := (avail - float32(n-1)*cardGap) / float32(n)
+	if size < cardMinSize && n > 1 {
+		n--
+		size = (avail - float32(n-1)*cardGap) / float32(n)
+	}
+	return n, min(max(size, cardMinSize), cardMaxSize)
+}
+
+func computeCardMetrics(layout string, panelW, panelH, sidebarW float32) cardLayout {
+	availW := max(240.0, panelW-sidebarW-8-cardGap*2)
+	availH := max(220.0, panelH-cardGap*2)
+	switch layout {
+	case "vertical":
+		return cardLayout{cols: 1, cardW: min(availW, verticalCardMaxW)}
+	case "grid":
+		cols, size := squareCountAndSize(availW)
+		return cardLayout{cols: cols, cardW: size}
+	default:
+		rows, size := squareCountAndSize(availH)
+		return cardLayout{rows: rows, cardW: size}
+	}
+}
+
+func (a *App) cardMetrics() cardLayout {
+	if a.panel != nil {
+		w, h := a.panel.ContentSize()
+		return computeCardMetrics(a.cfg.Layout, float32(w), float32(h), float32(a.sidebarWidth()))
+	}
+	if a.panelCtx != nil {
+		sz := a.panelCtx.Size().Peek()
+		return computeCardMetrics(a.cfg.Layout, sz.Width, sz.Height, float32(a.sidebarWidth()))
+	}
+	return computeCardMetrics(a.cfg.Layout, 0, 0, float32(a.sidebarWidth()))
+}
+
+func (a *App) moveSelectionHorizontal(delta int) {
+	if a.cfg.Layout == "horizontal" {
+		a.moveSelection(delta * max(1, a.cardMetrics().rows))
+		return
+	}
+	a.moveSelection(delta)
 }
 
 func (a *App) moveSelection(delta int) {
@@ -335,7 +452,10 @@ func (a *App) moveSelection(delta int) {
 	if idx >= len(list) {
 		idx = len(list) - 1
 	}
-	a.selectedID.Set(list[idx].ID)
+	if list[idx].ID != a.selectedID.Peek() {
+		a.scrollToSelected = true
+		a.selectedID.Set(list[idx].ID)
+	}
 }
 
 func (a *App) moveSelectionVertical(delta int) {
@@ -348,12 +468,7 @@ func (a *App) moveSelectionVertical(delta int) {
 }
 
 func (a *App) gridColumns() int {
-	if a.panel == nil {
-		return 3
-	}
-	w, _ := a.panel.ContentSize()
-	cols := max((w-int(a.sidebarWidth())-24+12)/(240+12), 1)
-	return cols
+	return a.cardMetrics().cols
 }
 
 func (a *App) sidebarWidth() float64 {

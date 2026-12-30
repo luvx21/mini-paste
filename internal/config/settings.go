@@ -9,46 +9,56 @@ import (
 	"sync"
 )
 
+// 面板宽高占屏幕工作区的百分比范围。
+const (
+	PanelSizeMinPercent = 20
+	PanelSizeMaxPercent = 100
+)
+
 type AppSettings struct {
-	HistoryRetentionDays        int      `json:"historyRetentionDays"`
-	HistoryMaxItems             int      `json:"historyMaxItems"`
-	IgnoredApps                 []string `json:"ignoredApps"`
-	Appearance                  string   `json:"appearance"`
-	DefaultAction               string   `json:"defaultAction"`
-	Language                    string   `json:"appLanguage"`
-	Layout                      string   `json:"historyLayoutStyle"`
-	PanelPositionVertical       float64  `json:"panelPositionVertical"`
-	PanelPositionHorizontal     float64  `json:"panelPositionHorizontal"`
-	PanelCornerRadius           float64  `json:"panelCornerRadius"`
-	PanelHorizontalWidthPercent float64  `json:"panelHorizontalWidthPercent"`
-	PanelVerticalHeightPercent  float64  `json:"panelVerticalHeightPercent"`
-	PanelGridWidthPercent       float64  `json:"panelGridWidthPercent"`
-	PanelGridHeightPercent      float64  `json:"panelGridHeightPercent"`
-	ShowPanelShortcut           string   `json:"showPanelShortcut"`
-	StackShortcut               string   `json:"stackShortcut"`
-	SidebarCollapsed            bool     `json:"sidebarCollapsed"`
-	SidebarWidth                float64  `json:"sidebarWidth"`
+	HistoryRetentionDays         int      `json:"historyRetentionDays"`
+	HistoryMaxItems              int      `json:"historyMaxItems"`
+	IgnoredApps                  []string `json:"ignoredApps"`
+	Appearance                   string   `json:"appearance"`
+	DefaultAction                string   `json:"defaultAction"`
+	Language                     string   `json:"appLanguage"`
+	Layout                       string   `json:"historyLayoutStyle"`
+	PanelPositionVertical        float64  `json:"panelPositionVertical"`
+	PanelPositionHorizontal      float64  `json:"panelPositionHorizontal"`
+	PanelCornerRadius            float64  `json:"panelCornerRadius"`
+	PanelHorizontalWidthPercent  float64  `json:"panelHorizontalWidthPercent"`
+	PanelHorizontalHeightPercent float64  `json:"panelHorizontalHeightPercent"`
+	PanelVerticalWidthPercent    float64  `json:"panelVerticalWidthPercent"`
+	PanelVerticalHeightPercent   float64  `json:"panelVerticalHeightPercent"`
+	PanelGridWidthPercent        float64  `json:"panelGridWidthPercent"`
+	PanelGridHeightPercent       float64  `json:"panelGridHeightPercent"`
+	ShowPanelShortcut            string   `json:"showPanelShortcut"`
+	StackShortcut                string   `json:"stackShortcut"`
+	SidebarCollapsed             bool     `json:"sidebarCollapsed"`
+	SidebarWidth                 float64  `json:"sidebarWidth"`
 }
 
 func defaultSettings() AppSettings {
 	return AppSettings{
-		HistoryRetentionDays:        30,
-		HistoryMaxItems:             100,
-		IgnoredApps:                 []string{},
-		Appearance:                  "system",
-		DefaultAction:               "paste",
-		Language:                    "zh-Hans",
-		Layout:                      "horizontal",
-		PanelPositionVertical:       100,
-		PanelPositionHorizontal:     0,
-		PanelCornerRadius:           16,
-		PanelHorizontalWidthPercent: 90,
-		PanelVerticalHeightPercent:  100,
-		PanelGridWidthPercent:       80,
-		PanelGridHeightPercent:      80,
-		ShowPanelShortcut:           "shift+cmd+c",
-		StackShortcut:               "shift+cmd+x",
-		SidebarWidth:                180,
+		HistoryRetentionDays:         30,
+		HistoryMaxItems:              100,
+		IgnoredApps:                  []string{},
+		Appearance:                   "system",
+		DefaultAction:                "paste",
+		Language:                     "zh-Hans",
+		Layout:                       "horizontal",
+		PanelPositionVertical:        100,
+		PanelPositionHorizontal:      0,
+		PanelCornerRadius:            16,
+		PanelHorizontalWidthPercent:  100,
+		PanelHorizontalHeightPercent: 40,
+		PanelVerticalWidthPercent:    40,
+		PanelVerticalHeightPercent:   100,
+		PanelGridWidthPercent:        70,
+		PanelGridHeightPercent:       70,
+		ShowPanelShortcut:            "shift+cmd+c",
+		StackShortcut:                "shift+cmd+x",
+		SidebarWidth:                 180,
 	}
 }
 
@@ -94,27 +104,15 @@ func normalizeSettings(v AppSettings) AppSettings {
 	if v.HistoryMaxItems < 0 {
 		v.HistoryMaxItems = d.HistoryMaxItems
 	}
-	if v.PanelCornerRadius < 0 || v.PanelCornerRadius > 48 {
-		v.PanelCornerRadius = d.PanelCornerRadius
-	}
-	if v.PanelHorizontalWidthPercent < 40 || v.PanelHorizontalWidthPercent > 100 {
-		v.PanelHorizontalWidthPercent = d.PanelHorizontalWidthPercent
-	}
-	if v.PanelVerticalHeightPercent < 40 || v.PanelVerticalHeightPercent > 100 {
-		v.PanelVerticalHeightPercent = d.PanelVerticalHeightPercent
-	}
-	if v.PanelGridWidthPercent < 40 || v.PanelGridWidthPercent > 100 {
-		v.PanelGridWidthPercent = d.PanelGridWidthPercent
-	}
-	if v.PanelGridHeightPercent < 40 || v.PanelGridHeightPercent > 100 {
-		v.PanelGridHeightPercent = d.PanelGridHeightPercent
-	}
-	if v.PanelPositionVertical < -100 || v.PanelPositionVertical > 100 {
-		v.PanelPositionVertical = d.PanelPositionVertical
-	}
-	if v.PanelPositionHorizontal < -100 || v.PanelPositionHorizontal > 100 {
-		v.PanelPositionHorizontal = 0
-	}
+	v.PanelCornerRadius = checkRange(v.PanelCornerRadius, 0, 48, d.PanelCornerRadius)
+	v.PanelHorizontalWidthPercent = checkRange(v.PanelHorizontalWidthPercent, PanelSizeMinPercent, PanelSizeMaxPercent, d.PanelHorizontalWidthPercent)
+	v.PanelHorizontalHeightPercent = checkRange(v.PanelHorizontalHeightPercent, PanelSizeMinPercent, PanelSizeMaxPercent, d.PanelHorizontalHeightPercent)
+	v.PanelVerticalWidthPercent = checkRange(v.PanelVerticalWidthPercent, PanelSizeMinPercent, PanelSizeMaxPercent, d.PanelVerticalWidthPercent)
+	v.PanelVerticalHeightPercent = checkRange(v.PanelVerticalHeightPercent, PanelSizeMinPercent, PanelSizeMaxPercent, d.PanelVerticalHeightPercent)
+	v.PanelGridWidthPercent = checkRange(v.PanelGridWidthPercent, PanelSizeMinPercent, PanelSizeMaxPercent, d.PanelGridWidthPercent)
+	v.PanelGridHeightPercent = checkRange(v.PanelGridHeightPercent, PanelSizeMinPercent, PanelSizeMaxPercent, d.PanelGridHeightPercent)
+	v.PanelPositionVertical = checkRange(v.PanelPositionVertical, -100, 100, d.PanelPositionVertical)
+	v.PanelPositionHorizontal = checkRange(v.PanelPositionHorizontal, -100, 100, d.PanelPositionHorizontal)
 	if v.SidebarWidth < 44 || v.SidebarWidth > 480 {
 		v.SidebarWidth = d.SidebarWidth
 	}
@@ -139,6 +137,14 @@ func normalizeSettings(v AppSettings) AppSettings {
 	}
 	if v.ShowPanelShortcut == v.StackShortcut {
 		v.StackShortcut = ""
+	}
+	return v
+}
+
+// checkRange 保留范围内的数值，越界时回退到默认值。
+func checkRange(v, lo, hi, def float64) float64 {
+	if v < lo || v > hi {
+		return def
 	}
 	return v
 }

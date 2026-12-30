@@ -47,8 +47,10 @@ clean:
 	rm -rf $(BUILD_DIR) dist .mygo
 
 install: app
+	-pkill -f '[M]ini Paste'
 	-rm -r "/Applications/$(APP_NAME).app"
 	mv "$(BUNDLE_DIR)/$(APP_NAME).app" /Applications
+	open -a /Applications/$(APP_NAME).app
 
 tag:
 # 删除Tag

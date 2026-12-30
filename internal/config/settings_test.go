@@ -64,3 +64,37 @@ func TestShortcutDefaultsAndMigration(t *testing.T) {
 		t.Fatalf("conflict not resolved: panel=%q stack=%q", got.ShowPanelShortcut, got.StackShortcut)
 	}
 }
+
+func TestPanelSizeRanges(t *testing.T) {
+	dir := t.TempDir()
+	store := NewSettingsStore(dir)
+	got := store.Load()
+	if got.PanelHorizontalWidthPercent != 100 || got.PanelHorizontalHeightPercent != 40 ||
+		got.PanelVerticalWidthPercent != 40 || got.PanelVerticalHeightPercent != 100 ||
+		got.PanelGridWidthPercent != 70 || got.PanelGridHeightPercent != 70 ||
+		got.PanelCornerRadius != 16 || got.PanelPositionVertical != 100 {
+		t.Fatalf("unexpected panel defaults: %+v", got)
+	}
+
+	// 范围内的连续值应原样保留，新增字段缺省回退默认值。
+	path := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(path, []byte(`{"panelHorizontalWidthPercent":85,"panelGridHeightPercent":57,"panelCornerRadius":24,"panelPositionVertical":-50}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got = store.Load()
+	if got.PanelHorizontalWidthPercent != 85 || got.PanelGridHeightPercent != 57 ||
+		got.PanelHorizontalHeightPercent != 40 || got.PanelVerticalWidthPercent != 40 ||
+		got.PanelCornerRadius != 24 || got.PanelPositionVertical != -50 {
+		t.Fatalf("valid panel values not kept: %+v", got)
+	}
+
+	// 越界值回退到默认值。
+	if err := os.WriteFile(path, []byte(`{"panelHorizontalWidthPercent":20,"panelGridHeightPercent":15,"panelCornerRadius":60,"panelPositionVertical":200}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got = store.Load()
+	if got.PanelHorizontalWidthPercent != 20 || got.PanelGridHeightPercent != 70 ||
+		got.PanelCornerRadius != 16 || got.PanelPositionVertical != 100 {
+		t.Fatalf("out-of-range panel values not reset: %+v", got)
+	}
+}

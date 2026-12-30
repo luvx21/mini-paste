@@ -12,6 +12,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"mini-paste/internal/config"
 	"mini-paste/internal/i18n"
 	"mini-paste/internal/icons"
 	"mini-paste/internal/shortcuts"
@@ -65,6 +66,8 @@ func (a *App) settingsView() {
 	vOffset := ui.NewSignal(cfg.PanelPositionVertical)
 	hOffset := ui.NewSignal(cfg.PanelPositionHorizontal)
 	hWidth := ui.NewSignal(cfg.PanelHorizontalWidthPercent)
+	hHeight := ui.NewSignal(cfg.PanelHorizontalHeightPercent)
+	vWidth := ui.NewSignal(cfg.PanelVerticalWidthPercent)
 	vHeight := ui.NewSignal(cfg.PanelVerticalHeightPercent)
 	gWidth := ui.NewSignal(cfg.PanelGridWidthPercent)
 	gHeight := ui.NewSignal(cfg.PanelGridHeightPercent)
@@ -81,6 +84,8 @@ func (a *App) settingsView() {
 		a.cfg.PanelPositionVertical = vOffset.Get()
 		a.cfg.PanelPositionHorizontal = hOffset.Get()
 		a.cfg.PanelHorizontalWidthPercent = hWidth.Get()
+		a.cfg.PanelHorizontalHeightPercent = hHeight.Get()
+		a.cfg.PanelVerticalWidthPercent = vWidth.Get()
 		a.cfg.PanelVerticalHeightPercent = vHeight.Get()
 		a.cfg.PanelGridWidthPercent = gWidth.Get()
 		a.cfg.PanelGridHeightPercent = gHeight.Get()
@@ -150,27 +155,42 @@ func (a *App) settingsView() {
 					})
 					switch cur {
 					case 1:
+						var width, height *ui.Signal[float64]
+						switch layout.Get() {
+						case 1:
+							width, height = gWidth, gHeight
+						case 2:
+							width, height = vWidth, vHeight
+						default:
+							width, height = hWidth, hHeight
+						}
+						a.panelSizeSignals = map[string]*ui.Signal[float64]{"width": width, "height": height}
 						ui.Column().Style(settingsSection).Children(func() {
-							percentMarks := []string{"40%", "70%", "100%"}
-							switch layout.Get() {
-							case 1:
-								a.settingsSlider(i18n.L("settings.panel.width"), gWidth, 40, 100, 1, i18n.L("settings.unit.percent"), percentMarks)
+							ui.Row().Style(settingsRow).Children(func() {
+								ui.Text(i18n.L("settings.panel.width")).Style(settingsLabel)
+								settingsNumber(width, config.PanelSizeMinPercent, config.PanelSizeMaxPercent, 1, i18n.L("settings.panel.width"), i18n.L("settings.unit.percent"))
+							})
+							ui.Box().Style(settingsSep)
+							ui.Row().Style(settingsRow).Children(func() {
+								ui.Text(i18n.L("settings.panel.height")).Style(settingsLabel)
+								settingsNumber(height, config.PanelSizeMinPercent, config.PanelSizeMaxPercent, 1, i18n.L("settings.panel.height"), i18n.L("settings.unit.percent"))
+							})
+							if layout.Get() != 1 {
 								ui.Box().Style(settingsSep)
-								a.settingsSlider(i18n.L("settings.panel.height"), gHeight, 40, 100, 1, i18n.L("settings.unit.percent"), percentMarks)
-							case 2:
-								a.settingsSlider(i18n.L("settings.panelPosition.hori"), hOffset, -100, 100, 1, "",
-									[]string{i18n.L("settings.mark.left"), i18n.L("settings.mark.center"), i18n.L("settings.mark.right")})
-								ui.Box().Style(settingsSep)
-								a.settingsSlider(i18n.L("settings.panel.height"), vHeight, 40, 100, 1, i18n.L("settings.unit.percent"), percentMarks)
-							default:
-								a.settingsSlider(i18n.L("settings.panelPosition.vert"), vOffset, -100, 100, 1, "",
-									[]string{i18n.L("settings.mark.top"), i18n.L("settings.mark.center"), i18n.L("settings.mark.bottom")})
-								ui.Box().Style(settingsSep)
-								a.settingsSlider(i18n.L("settings.panel.length"), hWidth, 40, 100, 1, i18n.L("settings.unit.percent"), percentMarks)
+								offsets := []float64{-100, 0, 100}
+								if layout.Get() == 2 {
+									settingsPreset(i18n.L("settings.panelPosition.hori"), hOffset, offsets,
+										[]string{i18n.L("settings.mark.left"), i18n.L("settings.mark.center"), i18n.L("settings.mark.right")})
+								} else {
+									settingsPreset(i18n.L("settings.panelPosition.vert"), vOffset, offsets,
+										[]string{i18n.L("settings.mark.top"), i18n.L("settings.mark.center"), i18n.L("settings.mark.bottom")})
+								}
 							}
 							ui.Box().Style(settingsSep)
-							a.settingsSlider(i18n.L("settings.panel.cornerRadius"), radius, 0, 48, 1, i18n.L("settings.unit.px"),
-								[]string{"0", "24", "48"})
+							ui.Row().Style(settingsRow).Children(func() {
+								ui.Text(i18n.L("settings.panel.cornerRadius")).Style(settingsLabel)
+								settingsNumber(radius, 0, 48, 1, i18n.L("settings.panel.cornerRadius"), i18n.L("settings.unit.px"))
+							})
 						})
 					case 2:
 						ui.Column().Style(settingsSection).Children(func() {
@@ -298,8 +318,9 @@ func (a *App) settingsAboutView() {
 func settingsNumber(value *ui.Signal[float64], lo, hi, step float64, label, unit string) {
 	ui.Row().Style(settingsControlRow).Children(func() {
 		num := ui.NumberInput(value, lo, hi, step).Label(label)
-		num.Input().Style(s.Width(60), s.Height(28), s.Align(s.Center), s.FontSize(12))
-		num.Decrease().Style(s.Width(28), s.Height(28), s.Padding(0))
+		// 减号排到输入框左侧，保持「− 数值 + 单位」的顺序。
+		num.Decrease().Style(s.Order(-1), s.Width(28), s.Height(28), s.Padding(0))
+		num.Input().Style(s.Width(64), s.Height(28), s.Align(s.Center), s.FontSize(12))
 		num.Increase().Style(s.Width(28), s.Height(28), s.Padding(0))
 		if unit != "" {
 			ui.Text(unit).Style(settingsUnit)
@@ -314,20 +335,29 @@ func settingsSegmented(value *ui.Signal[int], label string, labels ...string) {
 	})
 }
 
-func (a *App) settingsSlider(label string, value *ui.Signal[float64], lo, hi, step float64, unit string, marks []string) {
-	ui.Column().Style(s.Gap(6), s.Padding(10, 0)).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-			ui.Text(label).Style(settingsLabel)
-			settingsNumber(value, lo, hi, step, label, unit)
-		})
-		ui.Slider(value, lo, hi).Label(label).Style(s.Width(s.Fill))
-		if len(marks) > 0 {
-			ui.Row().Style(s.Justify(s.SpaceBetween)).Children(func() {
-				for _, m := range marks {
-					ui.Text(m).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-				}
-			})
+// settingsPreset 用分段按钮在预设档位间切换，避免拖动条在尺寸设置上难以对准。
+func settingsPreset(label string, value *ui.Signal[float64], steps []float64, labels []string) {
+	if len(steps) != len(labels) || len(steps) == 0 {
+		return
+	}
+	idx := max(0, slices.IndexFunc(steps, func(step float64) bool { return step == value.Peek() }))
+	sel := ui.NewSignal(idx)
+	ui.Effect(func() {
+		if i := sel.Get(); i >= 0 && i < len(steps) {
+			value.Set(steps[i])
 		}
+	})
+	ui.Watch(value.Get, func(v, _ float64) {
+		if i := slices.IndexFunc(steps, func(step float64) bool { return step == v }); i >= 0 && i != sel.Peek() {
+			sel.Set(i)
+		}
+	})
+	ui.Row().Style(settingsRow).Children(func() {
+		ui.Text(label).Style(settingsLabel)
+		ui.Row().Style(settingsControlRow).Children(func() {
+			ui.Segmented(sel, labels...).FillEqually().Label(label).
+				Style(s.Width(settingsControlWidth), s.Height(30))
+		})
 	})
 }
 

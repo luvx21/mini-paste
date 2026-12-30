@@ -31,8 +31,8 @@ func (a *App) panelView() {
 	}))
 
 	// 方向键、默认动作、预览、删除与快速粘贴
-	ui.Shortcut(0, ui.KeyLeft, func() { a.moveSelection(-1) })
-	ui.Shortcut(0, ui.KeyRight, func() { a.moveSelection(1) })
+	ui.Shortcut(0, ui.KeyLeft, func() { a.moveSelectionHorizontal(-1) })
+	ui.Shortcut(0, ui.KeyRight, func() { a.moveSelectionHorizontal(1) })
 	ui.Shortcut(0, ui.KeyUp, func() { a.moveSelectionVertical(-1) })
 	ui.Shortcut(0, ui.KeyDown, func() { a.moveSelectionVertical(1) })
 	ui.Shortcut(0, ui.KeyEnter, func() {
@@ -67,12 +67,49 @@ func (a *App) panelView() {
 		if a.searchOpen.Peek() {
 			a.query.Set("")
 			a.searchOpen.Set(false)
-			a.refresh()
 		} else {
 			a.forceHidePanel()
 		}
 	})
 	ui.Shortcut(ui.Cmd, ui.KeyF, func() { a.searchOpen.Set(true) })
+
+	// 输入即搜；开始搜索时记下选中项与滚动位置，清空搜索词后原样恢复。
+	ui.Watch(a.query.Get, func(v, prev string) {
+		if v == prev {
+			return
+		}
+		if prev == "" && v != "" {
+			a.preSearchSelected = a.selectedID.Peek()
+			x, y, ok := a.panelScroll.Target()
+			if !ok {
+				x, y = a.panelScroll.X(), a.panelScroll.Y()
+			}
+			a.preSearchScroll = [2]float32{x, y}
+		}
+		a.refresh()
+		if v == "" && prev != "" {
+			if a.preSearchSelected != "" {
+				for _, it := range a.items.Peek() {
+					if it.ID == a.preSearchSelected {
+						a.selectedID.Set(it.ID)
+						break
+					}
+				}
+			}
+			a.panelScroll.ScrollTo(a.preSearchScroll[0], a.preSearchScroll[1])
+			a.preSearchSelected = ""
+		}
+	})
+	// 键盘移动选中后把卡片滚到可见区，避免选中项跑出窗口。
+	ui.Watch(a.selectedID.Get, func(id, _ string) {
+		if !a.scrollToSelected || id == "" {
+			return
+		}
+		a.scrollToSelected = false
+		if el, ok := a.cardElements[id]; ok {
+			el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+		}
+	})
 	ui.Shortcut(ui.Cmd, ui.KeyComma, a.openSettings)
 	for i := 1; i <= 9; i++ {
 		key := ui.Key0 + ui.Key(i)
@@ -131,8 +168,9 @@ func (a *App) sidebar(vibrant ui.Reader[bool]) {
 	ui.Column().Style(st).Children(func() {
 		a.sidebarToolbar()
 		ui.Show(func() bool { return a.searchOpen.Get() }, func() {
-			ui.SearchField(a.query).Label(i18n.L("panel.search")).Placeholder(i18n.L("panel.search")).
-				AutoFocus().Ref(&a.searchField).Style(s.Width(s.Fill), s.Height(28), s.FontSize(12))
+			field := ui.SearchField(a.query).OnSubmit(func() {})
+			field.Placeholder(i18n.L("panel.search")).Label(i18n.L("panel.search"))
+			field.AutoFocus().Ref(&a.searchField).Style(s.Width(s.Fill), s.Height(28), s.FontSize(12))
 		})
 		ui.Show(func() bool { return a.selectionMode.Get() || len(a.selectedIDs.Get()) > 0 }, func() {
 			a.selectionActions()
@@ -336,29 +374,42 @@ func (a *App) selectionActions() {
 }
 
 func (a *App) mainArea() {
+	size := ui.Current().Size()
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Background(theme.ThemeBackground())).Children(func() {
 		ui.Dynamic(func() {
+			sz := size.Get()
+			m := computeCardMetrics(a.layout.Get(), sz.Width, sz.Height, float32(a.sidebarWidth()))
+			a.cardElements = map[string]ui.Element{}
 			switch a.layout.Get() {
 			case "vertical":
-				ui.ScrollView().Style(s.Grow(1), s.Padding(12, 12)).Children(func() {
-					ui.Column().Style(s.Gap(12), s.Width(s.Fill)).Children(func() {
+				ui.ScrollView().Style(s.Grow(1), s.Padding(cardGap, cardGap)).TrackScroll(a.panelScroll).Children(func() {
+					ui.Column().Style(s.Gap(cardGap), s.Width(s.Fill), s.Align(s.Start)).Children(func() {
 						ui.For(a.items, func(it model.ClipItem) string { return it.ID }, func(it model.ClipItem) {
-							a.cardView(it, 0, 220)
+							a.cardView(it, m.cardW, m.cardW)
 						})
 					})
 				})
 			case "grid":
-				ui.ScrollView().Style(s.Grow(1), s.Padding(12, 12)).Children(func() {
-					ui.Box().Style(s.Columns(s.Repeat(a.gridColumns(), s.Fr(1))), s.Gap(12), s.Width(s.Fill)).Children(func() {
+				ui.ScrollView().Style(s.Grow(1), s.Padding(cardGap, cardGap)).TrackScroll(a.panelScroll).Children(func() {
+					ui.Box().Style(s.Columns(s.Repeat(m.cols, s.Fixed(m.cardW))), s.Gap(cardGap), s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
 						ui.For(a.items, func(it model.ClipItem) string { return it.ID }, func(it model.ClipItem) {
-							a.cardView(it, 240, 220)
+							a.cardView(it, m.cardW, m.cardW)
 						})
 					})
 				})
 			default:
-				ui.Row().Style(s.Grow(1), s.Gap(12), s.Padding(12, 12), s.Align(s.Start), s.Justify(s.Start)).Children(func() {
-					ui.For(a.items, func(it model.ClipItem) string { return it.ID }, func(it model.ClipItem) {
-						a.cardView(it, 300, 236)
+				ui.ScrollView().Style(s.Grow(1), s.Padding(cardGap, cardGap), s.Direction(s.Horizontal), s.Overflow(s.ScrollX)).
+					TrackScroll(a.panelScroll).Children(func() {
+					ui.Box().Style(
+						s.Rows(s.Repeat(m.rows, s.Fixed(m.cardW))),
+						s.AutoColumns(s.Tracks(s.Fixed(m.cardW))),
+						s.AutoFlow(s.FlowColumn),
+						s.Gap(cardGap),
+						s.AlignContent(s.Start),
+					).Children(func() {
+						ui.For(a.items, func(it model.ClipItem) string { return it.ID }, func(it model.ClipItem) {
+							a.cardView(it, m.cardW, m.cardW)
+						})
 					})
 				})
 			}

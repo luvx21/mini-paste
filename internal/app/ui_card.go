@@ -43,7 +43,7 @@ func iconAction(icon *ui.SVG, color s.Color, tooltip string, onClick func()) {
 	})
 }
 
-func (a *App) cardView(item model.ClipItem, width, height float32) {
+func (a *App) cardView(item model.ClipItem, width, height float32) ui.Element {
 	selected := func() bool { return a.selectedID.Get() == item.ID && !a.selectionMode.Get() }
 	multi := func() bool { return a.selectedIDs.Get()[item.ID] }
 	palette := theme.PaletteFor(item)
@@ -70,7 +70,7 @@ func (a *App) cardView(item model.ClipItem, width, height float32) {
 		)),
 	)
 
-	ui.Column().Style(cardStyle).Focusable().
+	card := ui.Column().Style(cardStyle).Focusable().Label("card-" + item.ID).
 		OnPointer(func(ev ui.PointerEvent) {
 			if ev.Kind != ui.PointerPress || ev.Button != 0 {
 				return
@@ -197,6 +197,8 @@ func (a *App) cardView(item model.ClipItem, width, height float32) {
 			ui.Icon(typeIconFor(item)).Style(s.FontSize(12), s.TextColor(s.Hex("#FFFFFF")))
 		})
 	})
+	a.cardElements[item.ID] = card
+	return card
 }
 
 func typeIconFor(item model.ClipItem) *ui.SVG {

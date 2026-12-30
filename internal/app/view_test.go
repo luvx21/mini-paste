@@ -2,6 +2,8 @@
 package app
 
 import (
+	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +14,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"mini-paste/internal/config"
 	"mini-paste/internal/i18n"
 	"mini-paste/internal/model"
 	"mini-paste/internal/shortcuts"
@@ -510,5 +513,414 @@ func TestPanelPositionCentersPerLayout(t *testing.T) {
 	x, y = panelPosition(1920, 0, 1920, 1080, "vertical", 0, 100, 460, 1080)
 	if x != 3380 || y != 0 {
 		t.Fatalf("secondary display clamp wrong: %d,%d", x, y)
+	}
+}
+
+func TestPanelLiveSearchAndRestore(t *testing.T) {
+	a := NewApp(t.TempDir())
+	var items []model.ClipItem
+	for i := 0; i < 12; i++ {
+		items = append(items, model.ClipItem{
+			ID: fmt.Sprintf("item-%02d", i), Type: model.TypeText,
+			Text: fmt.Sprintf("note-%02d", i), Name: "text", CopiedAt: time.Now(),
+		})
+	}
+	items[8].Text = "needle-target"
+	for _, it := range items {
+		a.store.Save(it)
+	}
+	a.refresh()
+	a.selectedID.Set("item-08")
+	pasted := false
+	a.paste.OnHidePanel = func() { pasted = true }
+
+	tt := ui.NewTester(a.panelView, 900, 326)
+	if err := tt.Click(i18n.L("panel.search")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("needle")
+	tt.Frame()
+	if got := a.query.Get(); got != "needle" {
+		t.Fatalf("query = %q, want needle", got)
+	}
+	if len(a.items.Peek()) != 1 || a.items.Peek()[0].ID != "item-08" {
+		t.Fatalf("live search did not filter items: %d", len(a.items.Peek()))
+	}
+	if tt.HasText("note-00") {
+		t.Fatalf("filtered-out card still shown: %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEnter)
+	if pasted {
+		t.Fatal("enter in search field should not paste")
+	}
+	for i := 0; i < len("needle"); i++ {
+		tt.Key(0, ui.KeyBackspace)
+	}
+	tt.Frame()
+	if len(a.items.Peek()) != 12 {
+		t.Fatalf("clearing search did not restore full list: %d", len(a.items.Peek()))
+	}
+	if a.selectedID.Peek() != "item-08" {
+		t.Fatalf("clearing search did not restore selection: %q", a.selectedID.Peek())
+	}
+}
+
+func TestKeyboardSelectionScrollsIntoView(t *testing.T) {
+	a := NewApp(t.TempDir())
+	a.setLayout("vertical")
+	var items []model.ClipItem
+	for i := 0; i < 20; i++ {
+		items = append(items, model.ClipItem{
+			ID: fmt.Sprintf("item-%02d", i), Type: model.TypeText,
+			Text: fmt.Sprintf("card-%02d", i), Name: "text", CopiedAt: time.Now(),
+		})
+	}
+	a.items.Set(items)
+	a.selectedID.Set("item-00")
+	tt := ui.NewTester(a.panelView, 900, 326)
+	for i := 0; i < 10; i++ {
+		tt.Key(0, ui.KeyDown)
+	}
+	tt.Frame()
+	if a.selectedID.Peek() != "item-10" {
+		t.Fatalf("selection = %q, want item-10", a.selectedID.Peek())
+	}
+	r, ok := tt.Find("card-10")
+	if !ok {
+		t.Fatalf("selected card text missing: %q", tt.Texts())
+	}
+	if r.X < 0 || r.X >= 900 || r.Y < 0 || r.Y >= 326 {
+		t.Fatalf("selected card scrolled out of view: %+v", r)
+	}
+}
+
+func TestHorizontalKeyboardSelectionScrollsIntoView(t *testing.T) {
+	a := NewApp(t.TempDir())
+	var items []model.ClipItem
+	for i := 0; i < 12; i++ {
+		items = append(items, model.ClipItem{
+			ID: fmt.Sprintf("item-%02d", i), Type: model.TypeText,
+			Text: fmt.Sprintf("card-%02d", i), Name: "text", CopiedAt: time.Now(),
+		})
+	}
+	a.items.Set(items)
+	a.selectedID.Set("item-00")
+	tt := ui.NewTester(a.panelView, 900, 326)
+	for i := 0; i < 8; i++ {
+		tt.Key(0, ui.KeyRight)
+	}
+	tt.Frame()
+	if a.selectedID.Peek() != "item-08" {
+		t.Fatalf("selection = %q, want item-08", a.selectedID.Peek())
+	}
+	r, ok := tt.Find("card-08")
+	if !ok {
+		t.Fatalf("selected card text missing")
+	}
+	if r.X < 0 || r.X >= 900 {
+		t.Fatalf("selected card scrolled out of view: %+v", r)
+	}
+}
+
+func TestPanelSearchRestoresScrollPosition(t *testing.T) {
+	a := NewApp(t.TempDir())
+	a.setLayout("vertical")
+	var items []model.ClipItem
+	for i := 0; i < 20; i++ {
+		items = append(items, model.ClipItem{
+			ID: fmt.Sprintf("item-%02d", i), Type: model.TypeText,
+			Text: fmt.Sprintf("card-%02d", i), Name: "text", CopiedAt: time.Now(),
+		})
+	}
+	items[8].Text = "needle-target"
+	for _, it := range items {
+		a.store.Save(it)
+	}
+	a.refresh()
+	a.selectedID.Set("item-19")
+	tt := ui.NewTester(a.panelView, 900, 326)
+	for i := 0; i < 10; i++ {
+		tt.Key(0, ui.KeyDown)
+	}
+	tt.Frame()
+	before, ok := tt.Find("card-09")
+	if !ok {
+		t.Fatal("card-09 missing before search")
+	}
+	if err := tt.Click(i18n.L("panel.search")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("needle")
+	tt.Frame()
+	if a.selectedID.Peek() != "item-08" {
+		t.Fatalf("search selection = %q, want item-08", a.selectedID.Peek())
+	}
+	for i := 0; i < len("needle"); i++ {
+		tt.Key(0, ui.KeyBackspace)
+	}
+	tt.Frame()
+	if a.selectedID.Peek() != "item-09" {
+		t.Fatalf("restored selection = %q, want item-09", a.selectedID.Peek())
+	}
+	after, ok := tt.Find("card-09")
+	if !ok {
+		t.Fatal("card-09 missing after clearing search")
+	}
+	if diff := after.Y - before.Y; diff < -2 || diff > 2 {
+		t.Fatalf("scroll position not restored: before=%.1f after=%.1f", before.Y, after.Y)
+	}
+}
+
+func TestSettingsPanelSizeInputsForAllLayouts(t *testing.T) {
+	a := NewApp(t.TempDir())
+	for _, layout := range []string{"horizontal", "grid", "vertical"} {
+		a.setLayout(layout)
+		a.cfg.PanelHorizontalWidthPercent = 70
+		a.cfg.PanelGridWidthPercent = 70
+		a.cfg.PanelVerticalWidthPercent = 70
+		tt := ui.NewTester(a.settingsView, 760, 540)
+		if err := tt.Click(i18n.L("settings.panelPosition")); err != nil {
+			t.Fatal(err)
+		}
+		for _, label := range []string{
+			i18n.L("settings.panel.width"), i18n.L("settings.panel.height"),
+			i18n.L("settings.panel.cornerRadius"), i18n.L("settings.unit.percent"), i18n.L("settings.unit.px"),
+		} {
+			if !tt.HasText(label) {
+				t.Fatalf("layout %s panel position missing %q: %q", layout, label, tt.Texts())
+			}
+		}
+		if err := tt.Click("−"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		var got float64
+		switch layout {
+		case "horizontal":
+			got = a.cfg.PanelHorizontalWidthPercent
+		case "grid":
+			got = a.cfg.PanelGridWidthPercent
+		case "vertical":
+			got = a.cfg.PanelVerticalWidthPercent
+		}
+		if got != 69 {
+			t.Fatalf("layout %s width after decrease = %v, want 69", layout, got)
+		}
+		tt.Close()
+	}
+}
+
+func TestSettingsNumberControlOrder(t *testing.T) {
+	checkRow := func(tt *ui.Tester, label, value, unit string) {
+		minus, ok := tt.Find("−")
+		if !ok {
+			t.Fatalf("decrease button missing for %q", label)
+		}
+		if !tt.HasText(value) {
+			t.Fatalf("value %q missing for %q: %q", value, label, tt.Texts())
+		}
+		plus, ok := tt.Find("+")
+		if !ok {
+			t.Fatalf("increase button missing for %q", label)
+		}
+		u, ok := tt.Find(unit)
+		if !ok {
+			t.Fatalf("unit %q missing for %q", unit, label)
+		}
+		if !(minus.X < plus.X && plus.X < u.X) {
+			t.Fatalf("%q control order wrong: −=%+v +=%+v unit=%+v", label, minus, plus, u)
+		}
+		for _, r := range []ui.Rect{plus, u} {
+			if r.Y-minus.Y > 10 || minus.Y-r.Y > 10 {
+				t.Fatalf("%q control not on one row: −=%+v other=%+v", label, minus, r)
+			}
+		}
+	}
+
+	a := NewApp(t.TempDir())
+	tt := ui.NewTester(a.settingsView, 760, 540)
+	checkRow(tt, i18n.L("settings.retentionDays"), "30", i18n.L("settings.unit.days"))
+	if err := tt.Click(i18n.L("settings.panelPosition")); err != nil {
+		t.Fatal(err)
+	}
+	checkRow(tt, i18n.L("settings.panel.width"), "100", i18n.L("settings.unit.percent"))
+}
+
+func TestSettingsPanelPositionShowsLabels(t *testing.T) {
+	a := NewApp(t.TempDir())
+	tt := ui.NewTester(a.settingsView, 760, 540)
+	if err := tt.Click(i18n.L("settings.panelPosition")); err != nil {
+		t.Fatal(err)
+	}
+	labels := []string{
+		i18n.L("settings.panel.width"), i18n.L("settings.panel.height"),
+		i18n.L("settings.panelPosition.vert"), i18n.L("settings.panel.cornerRadius"),
+	}
+	var prevY float32
+	for _, label := range labels {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("panel position label %q missing: %q", label, tt.Texts())
+		}
+		if prevY > 0 && r.Y <= prevY {
+			t.Fatalf("label %q should be on its own row below previous: y=%.1f prev=%.1f", label, r.Y, prevY)
+		}
+		prevY = r.Y
+	}
+	for _, pair := range [][2]string{
+		{i18n.L("settings.panel.width"), i18n.L("settings.unit.percent")},
+		{i18n.L("settings.panelPosition.vert"), "上"},
+		{i18n.L("settings.panel.cornerRadius"), i18n.L("settings.unit.px")},
+	} {
+		lr, ok := tt.Find(pair[0])
+		if !ok {
+			t.Fatalf("label %q missing", pair[0])
+		}
+		vr, ok := tt.Find(pair[1])
+		if !ok {
+			t.Fatalf("value %q missing", pair[1])
+		}
+		if lr.X >= vr.X || vr.Y-lr.Y > 10 || lr.Y-vr.Y > 10 {
+			t.Fatalf("label %q and value %q not on the same row: %+v vs %+v", pair[0], pair[1], lr, vr)
+		}
+	}
+}
+
+func TestCardsSquareAndCountAdaptsToPanelSize(t *testing.T) {
+	a := NewApp(t.TempDir())
+	var items []model.ClipItem
+	for i := 0; i < 12; i++ {
+		items = append(items, model.ClipItem{
+			ID: fmt.Sprintf("item-%02d", i), Type: model.TypeText,
+			Text: fmt.Sprintf("card-%02d", i), Name: "text", CopiedAt: time.Now(),
+		})
+	}
+	a.items.Set(items)
+	square := func(tt *ui.Tester, id string) ui.Rect {
+		r, ok := tt.Find("card-" + id)
+		if !ok {
+			t.Fatalf("card %s missing: %q", id, tt.Texts())
+		}
+		if math.Abs(float64(r.W-r.H)) > 1.5 {
+			t.Fatalf("card %s not square: %+v", id, r)
+		}
+		return r
+	}
+
+	a.setLayout("grid")
+	grid := ui.NewTester(a.panelView, 900, 600)
+	narrow := square(grid, "item-00")
+	narrowCols := computeCardMetrics("grid", 900, 600, float32(a.sidebarWidth())).cols
+	grid.Resize(1600, 600)
+	grid.Frame()
+	wide := square(grid, "item-00")
+	wideCols := computeCardMetrics("grid", 1600, 600, float32(a.sidebarWidth())).cols
+	if wideCols <= narrowCols {
+		t.Fatalf("grid columns did not increase with panel width: %d -> %d", narrowCols, wideCols)
+	}
+	if math.Abs(float64(wide.W-narrow.W)) > 60 {
+		t.Fatalf("grid card size changed too much: narrow=%.1f wide=%.1f", narrow.W, wide.W)
+	}
+	grid.Close()
+
+	a.setLayout("vertical")
+	vertical := ui.NewTester(a.panelView, 900, 400)
+	vShort := square(vertical, "item-00")
+	if vShort.W > verticalCardMaxW+1 {
+		t.Fatalf("vertical card wider than cap: %.1f", vShort.W)
+	}
+	vertical.Resize(900, 900)
+	vertical.Frame()
+	vTall := square(vertical, "item-00")
+	if math.Abs(float64(vTall.H-vShort.H)) > 1 {
+		t.Fatalf("vertical card height stretched with panel: %.1f -> %.1f", vShort.H, vTall.H)
+	}
+	square(vertical, "item-01")
+	vertical.Close()
+
+	a.setLayout("horizontal")
+	horizontal := ui.NewTester(a.panelView, 900, 326)
+	hShort := square(horizontal, "item-00")
+	rowsShort := computeCardMetrics("horizontal", 900, 326, float32(a.sidebarWidth())).rows
+	horizontal.Resize(900, 900)
+	horizontal.Frame()
+	hTall := square(horizontal, "item-00")
+	rowsTall := computeCardMetrics("horizontal", 900, 900, float32(a.sidebarWidth())).rows
+	if rowsTall <= rowsShort {
+		t.Fatalf("horizontal rows did not increase with panel height: %d -> %d", rowsShort, rowsTall)
+	}
+	if math.Abs(float64(hTall.H-hShort.H)) > 60 {
+		t.Fatalf("horizontal card height stretched with panel: %.1f -> %.1f", hShort.H, hTall.H)
+	}
+	horizontal.Close()
+}
+
+func TestHorizontalMultiRowKeyboardSelection(t *testing.T) {
+	a := NewApp(t.TempDir())
+	var items []model.ClipItem
+	for i := 0; i < 12; i++ {
+		items = append(items, model.ClipItem{
+			ID: fmt.Sprintf("item-%02d", i), Type: model.TypeText,
+			Text: fmt.Sprintf("card-%02d", i), Name: "text", CopiedAt: time.Now(),
+		})
+	}
+	a.items.Set(items)
+	a.selectedID.Set("item-00")
+	rows := computeCardMetrics("horizontal", 900, 900, float32(a.sidebarWidth())).rows
+	if rows < 2 {
+		t.Fatalf("expected multiple rows at 900 height, got %d", rows)
+	}
+	tt := ui.NewTester(a.panelView, 900, 900)
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
+	if want := fmt.Sprintf("item-%02d", rows); a.selectedID.Peek() != want {
+		t.Fatalf("selection after right = %q, want %q", a.selectedID.Peek(), want)
+	}
+	tt.Close()
+}
+
+func TestPanelSizeMinPercent(t *testing.T) {
+	wa := mygo.Rectangle{Width: 1920, Height: 1080}
+	cfg := config.AppSettings{
+		PanelHorizontalWidthPercent: 40, PanelHorizontalHeightPercent: 40,
+	}
+	w40, h40 := panelSizeForWorkArea(wa, "horizontal", cfg)
+	cfg.PanelHorizontalWidthPercent = config.PanelSizeMinPercent
+	cfg.PanelHorizontalHeightPercent = config.PanelSizeMinPercent
+	w20, h20 := panelSizeForWorkArea(wa, "horizontal", cfg)
+	if w20 >= w40 || h20 >= h40 {
+		t.Fatalf("20%% panel not smaller than 40%%: 20=(%d,%d) 40=(%d,%d)", w20, h20, w40, h40)
+	}
+	if w20 != 384 || h20 != 220 {
+		t.Fatalf("20%% panel size = (%d,%d), want (384,220)", w20, h20)
+	}
+	if wp, hp := panelSizePercentForDrag(672, 270, wa); wp != 35 || hp != 25 {
+		t.Fatalf("drag percent = (%d,%d), want (35,25)", wp, hp)
+	}
+	if wp, hp := panelSizePercentForDrag(100, 100, wa); wp != 20 || hp != 20 {
+		t.Fatalf("drag percent below minimum = (%d,%d), want (20,20)", wp, hp)
+	}
+}
+
+func TestPanelDragSizePersistsAndSyncsSettings(t *testing.T) {
+	dir := t.TempDir()
+	a := NewApp(dir)
+	a.setLayout("horizontal")
+	tt := ui.NewTester(a.settingsView, 760, 540)
+	if err := tt.Click(i18n.L("settings.panelPosition")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	a.applyPanelSizePercent(35, 25)
+	tt.Frame()
+	if a.cfg.PanelHorizontalWidthPercent != 35 || a.cfg.PanelHorizontalHeightPercent != 25 {
+		t.Fatalf("drag size not saved: width=%v height=%v", a.cfg.PanelHorizontalWidthPercent, a.cfg.PanelHorizontalHeightPercent)
+	}
+	if !tt.HasText("35") || !tt.HasText("25") {
+		t.Fatalf("settings inputs not synced after drag: %q", tt.Texts())
+	}
+	reloaded := a.settings.Load()
+	if reloaded.PanelHorizontalWidthPercent != 35 || reloaded.PanelHorizontalHeightPercent != 25 {
+		t.Fatalf("drag size not persisted: %+v", reloaded)
 	}
 }

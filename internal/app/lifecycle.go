@@ -46,6 +46,7 @@ func Run(trayIcon, appIcon []byte) error {
 			Content:      ui.View(a.panelView),
 		})
 		a.panel.OnBlur(a.hidePanel)
+		a.panel.OnResize(a.capturePanelSize)
 		a.panel.OnClose(func(e *mygo.CloseEvent) {
 			if !e.Quitting {
 				e.PreventDefault()
@@ -147,7 +148,10 @@ func (a *App) openSettings() {
 		Vibrancy:  mygo.VibrancySidebar,
 		Content:   ui.View(a.settingsView),
 	})
-	a.settingsWin.OnClose(func(*mygo.CloseEvent) { a.settingsWin = nil })
+	a.settingsWin.OnClose(func(*mygo.CloseEvent) {
+		a.settingsWin = nil
+		a.panelSizeSignals = map[string]*ui.Signal[float64]{}
+	})
 	mygo.App.Focus()
 	a.settingsWin.Show()
 	a.settingsWin.Focus()
